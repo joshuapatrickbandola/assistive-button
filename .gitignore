@@ -1,0 +1,37 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+target/
+src-tauri/gen/
+*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Local settings, captures and recordings
+settings.local.json
+*.mp4
+*.mkv
+*.wav
+Recordings/
+Screenshots/
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.sw?
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
