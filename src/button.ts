@@ -14,7 +14,8 @@ export function setupButton(element: HTMLElement, onClick: () => void) {
     if (event.button !== 0) return;
     pressed = true;
     element.setPointerCapture(event.pointerId);
-    enqueue(() => invoke("drag_start"));
+    const grab = { grabX: event.clientX, grabY: event.clientY };
+    enqueue(() => invoke("drag_start", grab));
   });
 
   element.addEventListener("pointermove", () => {
