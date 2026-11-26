@@ -49,7 +49,7 @@ impl Default for Config {
             size: 48.0,
             drag_threshold: 5.0,
             pull_threshold: 40.0,
-            hover_delay_ms: 200,
+            hover_delay_ms: 400,
             absorb_delay_ms: 3000,
             edges: EdgeModes::default(),
             reduce_motion: false,
@@ -887,7 +887,7 @@ mod tests {
 
         fn bump(&mut self) {
             self.to((1, 500));
-            let effects = self.wait(200);
+            let effects = self.wait(400);
             assert!(effects.contains(&Effect::Show), "{effects:?}");
         }
 
@@ -957,7 +957,7 @@ mod tests {
     fn bump_waits_for_the_hover_delay() {
         let mut sim = Sim::new();
         sim.to((0, 500));
-        assert!(sim.wait(199).is_empty());
+        assert!(sim.wait(399).is_empty());
         assert!(sim.wait(1).contains(&Effect::Show));
     }
 
@@ -981,14 +981,14 @@ mod tests {
         assert!(sim.wait(1000).is_empty());
         sim.to((100, 510));
         sim.to((0, 510));
-        assert!(sim.wait(200).contains(&Effect::Show));
+        assert!(sim.wait(400).contains(&Effect::Show));
     }
 
     #[test]
     fn no_bump_when_unwelcome() {
         let mut sim = Sim::new();
         sim.to((0, 500));
-        let at = sim.now + Duration::from_millis(200);
+        let at = sim.now + Duration::from_millis(400);
         assert!(sim.controller.tick(at, || true).is_empty());
         assert!(sim.is_hidden());
         sim.to((0, 501));

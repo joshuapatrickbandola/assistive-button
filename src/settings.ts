@@ -29,7 +29,7 @@ export const defaultSettings: Settings = {
   button: {
     size: 48,
     edges: { left: "auto", right: "absorb-only", top: "auto", bottom: "auto" },
-    hoverDelayMs: 200,
+    hoverDelayMs: 400,
     pullThreshold: 40,
     absorbDelayMs: 3000,
     dragThreshold: 5,
