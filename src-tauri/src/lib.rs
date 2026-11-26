@@ -1,6 +1,4 @@
 mod button;
-mod config;
-mod geometry;
 mod hook;
 mod shape;
 
@@ -15,23 +13,18 @@ pub fn run() {
             button::drag_start,
             button::drag_move,
             button::drag_end,
-            button::set_tucked,
         ])
         .setup(|app| {
             let window = app
                 .get_webview_window("main")
                 .ok_or("main window is missing")?;
-            let docked = window.clone();
-            hook::install(&window, move || button::on_display_changed(&docked))?;
-            if let Some(placement) = config::load_placement(app.handle()) {
-                app.state::<button::Button>().restore(placement);
-            }
+            hook::install(&window)?;
             // The size changes with the settings and the monitor's DPI, so the
             // clip has to follow every resize.
             let target = window.clone();
             window.on_window_event(move |event| {
                 if matches!(event, WindowEvent::Resized(_)) {
-                    let _ = button::refresh_shape(&target);
+                    let _ = shape::apply_circle(&target);
                 }
             });
             Ok(())
