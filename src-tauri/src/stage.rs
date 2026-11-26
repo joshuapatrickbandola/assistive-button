@@ -75,7 +75,6 @@ impl Stage {
     }
 
     /// Keeps the button out while `active`, for the given reason.
-    #[allow(dead_code, reason = "used by region recording")]
     pub fn hold(&self, reason: &str, active: bool) {
         self.send(Message::Hold(reason.to_owned(), active));
     }

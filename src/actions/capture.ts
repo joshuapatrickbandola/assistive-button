@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { loadSettings } from "../settings";
 
-/** Records the button's monitor until the button is clicked again. */
-export async function startRecording(): Promise<void> {
+/** Records the button's monitor, or part of it, until the button is clicked. */
+export async function startRecording(mode: "full" | "region"): Promise<void> {
   const { capture } = await loadSettings();
-  await invoke("record_start", { folder: capture.folder, options: capture.recording });
+  await invoke("record_start", { mode, folder: capture.folder, options: capture.recording });
 }
 
 /** Shared by the screenshot actions; the backend does the work. */

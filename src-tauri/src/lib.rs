@@ -25,6 +25,7 @@ pub fn run() {
             capture::capture_screenshot,
             capture::record_start,
             capture::selector_image,
+            capture::selector_is_recording,
             capture::selector_done,
             capture::popup_ready,
             capture::toast_content,

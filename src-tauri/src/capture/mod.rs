@@ -27,6 +27,8 @@ use picture::Picture;
 
 /// Time for Windows to apply a change to what captures can see.
 const EXCLUDE_SETTLE: Duration = Duration::from_millis(80);
+/// Keeps the button out while a region is being chosen.
+const SELECTING: &str = "selecting";
 /// A selector that has not appeared by now never will.
 const SELECTOR_TIMEOUT: Duration = Duration::from_secs(6);
 
@@ -37,12 +39,23 @@ pub enum Mode {
     Region,
 }
 
+/// What the chosen region is for.
+enum Purpose {
+    Screenshot,
+    Recording {
+        /// `HMONITOR` of the monitor to record.
+        handle: isize,
+        options: record::Options,
+    },
+}
+
 /// A frozen frame waiting for the user to pick a region.
 struct Pending {
     picture: Picture,
     monitor: Rect,
     folder: PathBuf,
     previous_focus: isize,
+    purpose: Purpose,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -171,6 +184,7 @@ fn grab_without_button(app: &AppHandle, handle: isize) -> Result<Picture, String
 fn select_region(app: &AppHandle, pending: Pending) -> Result<(), String> {
     let monitor = pending.monitor;
     app.state::<Captures>().lock().pending = Some(pending);
+    app.state::<Stage>().hold(SELECTING, true);
     let window = popup::selector(app, monitor).map_err(|error| error.to_string())?;
 
     let handle = app.clone();
@@ -193,12 +207,16 @@ fn select_region(app: &AppHandle, pending: Pending) -> Result<(), String> {
 }
 
 fn abandon(app: &AppHandle) {
-    let captures = app.state::<Captures>();
-    let mut inner = captures.lock();
-    // A finished selection has already taken the frame and manages `busy` itself.
-    if inner.pending.take().is_some() {
+    {
+        let captures = app.state::<Captures>();
+        let mut inner = captures.lock();
+        // A finished selection has already taken the frame and manages `busy` itself.
+        if inner.pending.take().is_none() {
+            return;
+        }
         inner.busy = false;
     }
+    app.state::<Stage>().hold(SELECTING, false);
 }
 
 /// Focus also moves between a window and its web view, so check who has it.
@@ -236,6 +254,7 @@ pub async fn capture_screenshot(app: AppHandle, mode: Mode, folder: String) -> R
                     monitor,
                     folder,
                     previous_focus,
+                    purpose: Purpose::Screenshot,
                 };
                 // Stays busy until the selector reports back.
                 match select_region(&app, pending) {
@@ -284,6 +303,18 @@ pub fn popup_ready(window: WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the open selector is choosing what to record.
+#[tauri::command]
+pub fn selector_is_recording(captures: State<'_, Captures>) -> bool {
+    matches!(
+        captures.lock().pending,
+        Some(Pending {
+            purpose: Purpose::Recording { .. },
+            ..
+        })
+    )
+}
+
 /// The user picked a region, or cancelled with `None`.
 #[tauri::command]
 pub async fn selector_done(app: AppHandle, selection: Option<Selection>) {
@@ -293,11 +324,34 @@ pub async fn selector_done(app: AppHandle, selection: Option<Selection>) {
     // While we still have the foreground, we may hand it back.
     system::activate_window(pending.previous_focus);
     popup::close_all(&app, popup::SELECTOR);
-    let part = selection.and_then(|s| pending.picture.crop(s.x, s.y, s.width, s.height));
-    if let Some(part) = part {
-        finish(&app, part, pending.monitor, pending.folder);
+    match (selection, pending.purpose) {
+        (Some(s), Purpose::Screenshot) => {
+            if let Some(part) = pending.picture.crop(s.x, s.y, s.width, s.height) {
+                finish(&app, part, pending.monitor, pending.folder);
+            }
+            app.state::<Captures>().lock().busy = false;
+        }
+        (Some(s), Purpose::Recording { handle, options }) => {
+            // The frame's pixels are the monitor's own.
+            let area = Rect {
+                x: s.x,
+                y: s.y,
+                width: s.width as i32,
+                height: s.height as i32,
+            };
+            match recording_job(handle, pending.monitor, area, &pending.folder, options) {
+                // Stays busy until the recording ends.
+                Ok(job) => start_recording(app.clone(), job, pending.monitor),
+                Err(error) => {
+                    app.state::<Captures>().lock().busy = false;
+                    report_failure(&app, pending.monitor, error);
+                }
+            }
+        }
+        (None, _) => app.state::<Captures>().lock().busy = false,
     }
-    app.state::<Captures>().lock().busy = false;
+    // A recording holds the button out by itself.
+    app.state::<Stage>().hold(SELECTING, false);
 }
 
 /// Ends the screen recording, if one is running.
@@ -386,35 +440,52 @@ fn recording_job(
     })
 }
 
-/// Starts recording the button's monitor.
+/// Starts recording the button's monitor, or a region of it.
 #[tauri::command]
 pub async fn record_start(
     app: AppHandle,
+    mode: Mode,
     folder: String,
     options: record::Options,
 ) -> Result<(), String> {
     let Some((handle, monitor)) = claim_monitor(&app)? else {
         return Ok(());
     };
-    let whole = Rect {
-        x: 0,
-        y: 0,
-        width: monitor.width,
-        height: monitor.height,
-    };
-    let job = target_folder(&app, &folder)
-        .and_then(|folder| recording_job(handle, monitor, whole, &folder, options));
-    match job {
-        Ok(job) => {
-            start_recording(app, job, monitor);
+    let result = target_folder(&app, &folder).and_then(|folder| match mode {
+        Mode::Full => {
+            let whole = Rect {
+                x: 0,
+                y: 0,
+                width: monitor.width,
+                height: monitor.height,
+            };
+            let job = recording_job(handle, monitor, whole, &folder, options)?;
+            start_recording(app.clone(), job, monitor);
             Ok(())
         }
-        Err(error) => {
-            app.state::<Captures>().lock().busy = false;
-            report_failure(&app, monitor, error.clone());
-            Err(error)
+        Mode::Region => {
+            let previous_focus = system::foreground_window();
+            let pending = Pending {
+                picture: grab_without_button(&app, handle)?,
+                monitor,
+                folder,
+                previous_focus,
+                purpose: Purpose::Recording { handle, options },
+            };
+            select_region(&app, pending)
         }
+    });
+    if let Err(error) = &result {
+        {
+            let captures = app.state::<Captures>();
+            let mut inner = captures.lock();
+            inner.pending = None;
+            inner.busy = false;
+        }
+        app.state::<Stage>().hold(SELECTING, false);
+        report_failure(&app, monitor, error.clone());
     }
+    result
 }
 
 /// Marks the app busy and finds the button's monitor. `None` if a capture or

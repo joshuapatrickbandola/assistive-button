@@ -23,6 +23,10 @@ async function main() {
     finish(null);
   });
 
+  if (await invoke<boolean>("selector_is_recording")) {
+    document.querySelector("#hint")!.textContent =
+      "Drag to select the area to record. Press Esc to cancel.";
+  }
   const data = await invoke<ArrayBuffer>("selector_image");
   const [width, height] = new Uint32Array(data, 0, 2);
   canvas.width = width;
