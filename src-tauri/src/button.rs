@@ -4,9 +4,10 @@ use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::{LogicalSize, Manager, Monitor, PhysicalPosition, State, WebviewWindow};
 
+use crate::config;
 use crate::geometry::{self, Edge, Rect};
 
 const SNAP_DURATION: Duration = Duration::from_millis(180);
@@ -42,7 +43,7 @@ struct Drag {
 }
 
 /// Where the button is docked.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Placement {
     pub monitor: Option<String>,
     pub edge: Edge,
@@ -73,6 +74,11 @@ struct Inner {
 pub struct Button(Mutex<Inner>);
 
 impl Button {
+    /// Restores a placement saved by an earlier run.
+    pub fn restore(&self, placement: Placement) {
+        self.lock().placement = placement;
+    }
+
     // A poisoned lock only means an earlier call panicked; the state is still usable.
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
@@ -168,7 +174,7 @@ fn snap(window: &WebviewWindow) -> tauri::Result<()> {
     let Some(monitor) = monitor_for(window, bounds)? else {
         return Ok(());
     };
-    let target = {
+    let (target, placement) = {
         let button = window.state::<Button>();
         let mut inner = button.lock();
         let area = work_area(&monitor);
@@ -179,8 +185,13 @@ fn snap(window: &WebviewWindow) -> tauri::Result<()> {
             edge,
             ratio: geometry::ratio_along(bounds, area, edge, inset),
         };
-        docked_position(inner.config, &inner.placement, &monitor)
+        let target = docked_position(inner.config, &inner.placement, &monitor);
+        (target, inner.placement.clone())
     };
+    // Losing the saved position is not worth failing the snap over.
+    if let Err(error) = config::save_placement(window.app_handle(), &placement) {
+        eprintln!("could not save the button position: {error}");
+    }
     animate_to(window.clone(), target)
 }
 

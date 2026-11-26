@@ -21,6 +21,9 @@ pub fn run() {
                 .get_webview_window("main")
                 .ok_or("main window is missing")?;
             hook::install(&window)?;
+            if let Some(placement) = config::load_placement(app.handle()) {
+                app.state::<button::Button>().restore(placement);
+            }
             // The size changes with the settings and the monitor's DPI, so the
             // clip has to follow every resize.
             let target = window.clone();
