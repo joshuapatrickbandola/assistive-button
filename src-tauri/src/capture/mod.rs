@@ -1,0 +1,3 @@
+//! Screen capture.
+
+mod picture;
