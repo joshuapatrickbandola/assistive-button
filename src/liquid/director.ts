@@ -15,8 +15,9 @@ export type Scene =
   | { kind: "free"; dx: number; dy: number }
   | { kind: "retract"; id: number }
   | { kind: "absorb"; id: number; edge: EdgeName; dx: number; dy: number; distance: number }
-  | { kind: "click" }
-  | { kind: "clear" };
+  | { kind: "clear" }
+  /** Sent by the UI itself, to confirm that an action was chosen. */
+  | { kind: "click" };
 
 const NORMALS: Record<EdgeName, [number, number]> = {
   left: [1, 0],

@@ -8,6 +8,109 @@ body {
   user-select: none;
 }
 
+/* Follows the system theme. The button itself is always black. */
+:root {
+  color-scheme: light dark;
+  --surface: rgb(250 250 252 / 0.94);
+  --surface-active: rgb(228 228 234 / 0.98);
+  --ink: rgb(28 28 32);
+  --rim: rgb(0 0 0 / 0.16);
+  --accent: rgb(0 103 192);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: rgb(40 40 44 / 0.94);
+    --surface-active: rgb(64 64 72 / 0.98);
+    --ink: rgb(244 244 246);
+    --rim: rgb(255 255 255 / 0.18);
+    --accent: rgb(96 205 255);
+  }
+}
+
+/* No shadows: anything outside an item's circle is clipped off by the window. */
+.menu {
+  outline: none;
+}
+
+.menu-item,
+.menu-tooltip {
+  position: fixed;
+  box-sizing: border-box;
+  border: 1px solid var(--rim);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.menu-item {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  outline: none;
+  animation: menu-in 160ms cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+}
+
+.menu-item:nth-child(2) {
+  animation-delay: 15ms;
+}
+
+.menu-item:nth-child(n + 3) {
+  animation-delay: 30ms;
+}
+
+.menu-item.active {
+  background: var(--surface-active);
+  border: 2px solid var(--accent);
+}
+
+.menu-item svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.menu-tooltip {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font: 12px/16px "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  /* Keeps the text box at its natural width wherever it is placed. */
+  width: max-content;
+}
+
+.menu.closing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-item {
+    animation-name: menu-fade;
+    animation-delay: 0ms;
+  }
+}
+
+@keyframes menu-fade {
+  from {
+    opacity: 0;
+  }
+}
+
 #stage {
   display: block;
   width: 100%;

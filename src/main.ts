@@ -1,7 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Director, type Scene } from "./liquid/director";
+import { ActionMenu, type MenuRequest } from "./menu/menu";
 import { loadSettings } from "./settings";
+
+type BackendScene = Scene | ({ kind: "menu-open" } & MenuRequest) | { kind: "menu-close" };
+
+/** Time for the menu to fade and focus to return before an action does its work. */
+const ACTION_DELAY_MS = 150;
 
 async function main() {
   const settings = await loadSettings();
@@ -14,8 +20,27 @@ async function main() {
     reducedMotion: () => reducedMotion.matches,
     done: (id) => void invoke("stage_done", { id }),
   });
-  // A click on the button will open the action menu in Phase 2.
-  await listen<Scene>("scene", (event) => director.show(event.payload));
+
+  const menu = new ActionMenu(document.querySelector<HTMLDivElement>("#menu")!, {
+    setShapes: (shapes) => void invoke("stage_menu_shapes", { shapes }),
+    dismiss: () => void invoke("stage_menu_close", { restore: true }),
+    run: (action) => {
+      window.setTimeout(() => {
+        // The button pulses to confirm the choice.
+        director.show({ kind: "click" });
+        action.run().catch((error) => console.error(`action ${action.id} failed`, error));
+      }, ACTION_DELAY_MS);
+    },
+  });
+
+  await listen<BackendScene>("scene", ({ payload }) => {
+    if (payload.kind === "menu-open") void menu.open(payload);
+    else if (payload.kind === "menu-close") menu.close();
+    else {
+      if (payload.kind === "clear") menu.close();
+      director.show(payload);
+    }
+  });
 
   // The window's shape only lets presses on the bump or button reach the page.
   canvas.addEventListener("pointerdown", (event) => {
