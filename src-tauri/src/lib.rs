@@ -20,7 +20,8 @@ pub fn run() {
             let window = app
                 .get_webview_window("main")
                 .ok_or("main window is missing")?;
-            hook::install(&window)?;
+            let docked = window.clone();
+            hook::install(&window, move || button::on_display_changed(&docked))?;
             if let Some(placement) = config::load_placement(app.handle()) {
                 app.state::<button::Button>().restore(placement);
             }

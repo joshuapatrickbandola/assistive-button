@@ -12,6 +12,8 @@ use crate::geometry::{self, Edge, Rect};
 
 const SNAP_DURATION: Duration = Duration::from_millis(180);
 const FRAME: Duration = Duration::from_millis(15);
+/// Windows reports one display change as a burst of messages while it settles.
+const DISPLAY_SETTLE: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -68,6 +70,8 @@ struct Inner {
     placement: Placement,
     /// Bumped to cancel any animation still running.
     animation: u64,
+    /// Bumped by every display change, so only the last of a burst acts.
+    display_change: u64,
 }
 
 #[derive(Default)]
@@ -229,6 +233,32 @@ fn follow_cursor(window: &WebviewWindow, grab: (f64, f64)) -> tauri::Result<()> 
         (cursor.x - grab.0 * scale).round() as i32,
         (cursor.y - grab.1 * scale).round() as i32,
     ))
+}
+
+/// Re-docks after monitors, scaling or the taskbar change. A button whose
+/// monitor was disconnected moves to the primary one.
+pub fn on_display_changed(window: &WebviewWindow) {
+    let change = {
+        let button = window.state::<Button>();
+        let mut inner = button.lock();
+        inner.display_change += 1;
+        inner.display_change
+    };
+    let window = window.clone();
+    thread::spawn(move || {
+        thread::sleep(DISPLAY_SETTLE);
+        let target = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            let stale = {
+                let button = target.state::<Button>();
+                let inner = button.lock();
+                inner.display_change != change || inner.drag.is_some()
+            };
+            if !stale && let Err(error) = place(&target) {
+                eprintln!("could not re-dock the button: {error}");
+            }
+        });
+    });
 }
 
 /// Applies the settings from the UI, then reveals the window.
