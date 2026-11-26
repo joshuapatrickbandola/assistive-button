@@ -124,6 +124,12 @@ pub enum Scene {
     },
     #[serde(rename = "menu-close")]
     MenuClose,
+    /// Draw, or stop drawing, the recording indicator on the button.
+    Recording {
+        active: bool,
+        dx: f64,
+        dy: f64,
+    },
     Clear,
 }
 
@@ -180,6 +186,8 @@ pub enum Effect {
     Scene(Scene),
     Show,
     Hide,
+    /// The user asked to end the screen recording.
+    StopRecording,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -251,6 +259,9 @@ pub struct Controller {
     menu_wanted: Option<bool>,
     /// When a closed menu's areas stop taking clicks.
     menu_fading: Option<Instant>,
+    /// While the screen is being recorded the button stays out and shows it,
+    /// and a click stops the recording.
+    recording: bool,
     /// Top-left corner of the overlay window.
     window_origin: Point,
     /// Button centre relative to the window centre, in logical pixels.
@@ -274,6 +285,7 @@ impl Controller {
             menu: None,
             menu_wanted: None,
             menu_fading: None,
+            recording: false,
             window_origin: (0, 0),
             offset: (0.0, 0.0),
             next_id: 0,
@@ -288,6 +300,14 @@ impl Controller {
     /// False while idle, when only movements at a screen edge matter.
     pub fn is_watching(&self) -> bool {
         self.arming.is_some() || !matches!(self.state, State::Hidden)
+    }
+
+    /// The button's centre while it is out.
+    pub fn button_center(&self) -> Option<Point> {
+        match self.state {
+            State::Out { center, .. } | State::Snapping { center, .. } => Some(center),
+            _ => None,
+        }
     }
 
     /// When [`tick`](Self::tick) next needs calling. `None` while nothing is
@@ -510,6 +530,9 @@ impl Controller {
     /// The global shortcut. A hidden button pops out of the edge nearest the
     /// cursor with its menu open; one that is already out toggles its menu.
     pub fn summon(&mut self, now: Instant) -> Vec<Effect> {
+        if self.recording {
+            return vec![Effect::StopRecording];
+        }
         let mut effects = Vec::new();
         match self.state {
             State::Hidden | State::Leaving { .. } | State::Bump(_) => {}
@@ -531,10 +554,16 @@ impl Controller {
             }
             _ => return effects,
         }
+        self.pop_out(true, now, &mut effects);
+        effects
+    }
+
+    /// Brings a hidden button out of the edge nearest the cursor.
+    fn pop_out(&mut self, open_menu: bool, now: Instant, effects: &mut Vec<Effect>) {
         let cursor = self.cursor;
         let Some((index, edge)) = edge::nearest_edge(&self.monitors, self.config.edges, cursor)
         else {
-            return effects;
+            return;
         };
         let monitor = &self.monitors[index];
         let (start, end) = edge.span(monitor.bounds, monitor.px(CORNER));
@@ -542,12 +571,43 @@ impl Controller {
         let anchor = edge.point(monitor.bounds, along, 0);
         let center = edge.point(monitor.bounds, along, self.pop_out_depth(index));
         self.arming = None;
-        self.menu_wanted = Some(true);
-        self.anchor_window(index, anchor, &mut effects);
+        self.menu_wanted = open_menu.then_some(true);
+        self.anchor_window(index, anchor, effects);
         effects.push(Effect::Interaction(Interaction::PassThrough));
         effects.push(Effect::Show);
-        self.begin_detach(anchor, center, edge, false, now, &mut effects);
+        self.begin_detach(anchor, center, edge, false, now, effects);
+    }
+
+    /// Starts or ends the recording state. A hidden button comes out, so there
+    /// is always something to show the recording and to stop it with.
+    pub fn set_recording(&mut self, active: bool, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        if active == self.recording {
+            return effects;
+        }
+        self.recording = active;
+        if active {
+            self.menu_wanted = None;
+            self.close_menu(true, now, &mut effects);
+        }
+        match self.state {
+            State::Hidden | State::Leaving { .. } | State::Bump(_) if active => {
+                self.pop_out(false, now, &mut effects);
+            }
+            // Otherwise the indicator appears once the button is at rest.
+            State::Out { .. } => effects.push(self.indicator()),
+            _ => {}
+        }
+        self.update_absorb_timer(now);
         effects
+    }
+
+    fn indicator(&self) -> Effect {
+        Effect::Scene(Scene::Recording {
+            active: self.recording,
+            dx: self.offset.0,
+            dy: self.offset.1,
+        })
     }
 
     /// The UI has laid out the open menu; these areas should take clicks.
@@ -915,7 +975,9 @@ impl Controller {
     }
 
     fn toggle_menu_on_click(&mut self, now: Instant, effects: &mut Vec<Effect>) {
-        if self.menu.is_some() {
+        if self.recording {
+            effects.push(Effect::StopRecording);
+        } else if self.menu.is_some() {
             self.close_menu(true, now, effects);
         } else {
             // Opened once the button is at rest.
@@ -979,7 +1041,12 @@ impl Controller {
             State::Out {
                 center,
                 press: None,
-            } => self.holds.is_empty() && self.menu.is_none() && !self.is_over_button(center),
+            } => {
+                !self.recording
+                    && self.holds.is_empty()
+                    && self.menu.is_none()
+                    && !self.is_over_button(center)
+            }
             _ => false,
         };
         if !idle {
@@ -1030,6 +1097,9 @@ impl Controller {
             press: None,
         };
         self.place_free(center, effects);
+        if self.recording {
+            effects.push(self.indicator());
+        }
         // An open menu keeps its own, larger, clickable area.
         if self.menu.is_none() {
             self.show_button_region(center, effects);
@@ -1466,6 +1536,72 @@ mod tests {
         assert!(!sim.menu_is_open());
         sim.controller.summon(sim.now);
         assert!(sim.menu_is_open());
+    }
+
+    fn indicator_on(effects: &[Effect]) -> Option<bool> {
+        scenes(effects).into_iter().find_map(|scene| match scene {
+            Scene::Recording { active, .. } => Some(active),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn recording_keeps_the_button_out_and_a_click_stops_it() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.click();
+        let effects = sim.controller.set_recording(true, sim.now);
+        assert_eq!(indicator_on(&effects), Some(true));
+        assert!(!sim.menu_is_open());
+        sim.to((600, 600));
+        sim.wait(130);
+        assert!(sim.wait(600_000).is_empty());
+
+        let effects = sim.click();
+        assert!(effects.contains(&Effect::StopRecording));
+        assert!(!sim.menu_is_open());
+        let effects = sim.controller.set_recording(false, sim.now);
+        assert_eq!(indicator_on(&effects), Some(false));
+        sim.to((600, 600));
+        assert!(!sim.wait(3000).is_empty());
+    }
+
+    #[test]
+    fn dragging_during_a_recording_does_not_stop_it() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.controller.set_recording(true, sim.now);
+        sim.to((24, 500));
+        sim.controller.button_down((24, 500), sim.now);
+        sim.controller.press(sim.now);
+        sim.to((900, 300));
+        let mut effects = sim.controller.button_up((900, 300), sim.now);
+        effects.extend(sim.wait(210));
+        assert!(!effects.contains(&Effect::StopRecording));
+        // The indicator is redrawn where the button comes to rest.
+        assert_eq!(indicator_on(&effects), Some(true));
+        assert_eq!(sim.center(), (900, 24));
+    }
+
+    #[test]
+    fn the_shortcut_stops_a_recording() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.controller.set_recording(true, sim.now);
+        assert_eq!(sim.controller.summon(sim.now), vec![Effect::StopRecording]);
+    }
+
+    #[test]
+    fn recording_brings_a_hidden_button_out_without_the_menu() {
+        let mut sim = Sim::new();
+        sim.to((300, 500));
+        let effects = sim.controller.set_recording(true, sim.now);
+        assert!(effects.contains(&Effect::Show));
+        let id = scene_id(&effects);
+        let mut effects = sim.controller.scene_done(id, sim.now);
+        effects.extend(sim.wait(210));
+        assert_eq!(indicator_on(&effects), Some(true));
+        assert!(!sim.menu_is_open());
     }
 
     #[test]

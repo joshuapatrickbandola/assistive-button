@@ -22,6 +22,17 @@ export interface Settings {
     dragThreshold: number;
   };
   menu: { layout: "radial" | "grid"; shortcut: string };
+  capture: {
+    /** Where captures are saved. Empty means Pictures\\AssistiveButton. */
+    folder: string;
+    recording: {
+      /** Record what the computer is playing. */
+      systemAudio: boolean;
+      microphone: boolean;
+      /** Frames per second, 5 to 60. */
+      fps: number;
+    };
+  };
   theme: "system" | "light" | "dark";
 }
 
@@ -35,6 +46,10 @@ export const defaultSettings: Settings = {
     dragThreshold: 5,
   },
   menu: { layout: "radial", shortcut: "Ctrl+Alt+B" },
+  capture: {
+    folder: "",
+    recording: { systemAudio: true, microphone: false, fps: 30 },
+  },
   theme: "system",
 };
 

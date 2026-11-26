@@ -8,6 +8,24 @@ body {
   user-select: none;
 }
 
+/* Drawn on top of the black button. Presses pass through to the canvas. */
+#recording {
+  position: fixed;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 3px solid rgb(255 59 48);
+  border-radius: 50%;
+  color: white;
+  font: 600 11px/1 "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+#recording[hidden] {
+  display: none;
+}
+
 /* Follows the system theme. The button itself is always black. */
 :root {
   color-scheme: light dark;

@@ -4,15 +4,15 @@
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::{Emitter, PhysicalPosition, PhysicalSize, State, WebviewWindow};
+use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
 
 use crate::controller::{Config, Controller, Effect, Focus, MenuShape};
 use crate::cursor::{self, CursorEvent};
-use crate::edge::{self, EdgeModes, Monitor, Rect};
+use crate::edge::{self, EdgeModes, Monitor, Point, Rect};
 use crate::{shape, system};
 
 /// Windows reports one display change as a burst of messages while it settles.
@@ -25,6 +25,7 @@ enum Message {
     SceneDone(u64),
     Hold(String, bool),
     Summon,
+    Recording(bool),
     MenuShapes(Vec<MenuShape>),
     DismissMenu(bool),
     FocusLost,
@@ -37,16 +38,24 @@ struct HookView {
     layout: RwLock<(Vec<Monitor>, EdgeModes)>,
     /// True while the controller needs every movement, not only those at edges.
     watching: AtomicBool,
+    /// Where the button is while it is out.
+    button: Mutex<Option<Point>>,
 }
 
 pub struct Stage {
     sender: Sender<Message>,
+    view: Arc<HookView>,
 }
 
 impl Stage {
     fn send(&self, message: Message) {
         // Fails only if the controller thread is gone, as the app is quitting.
         let _ = self.sender.send(message);
+    }
+
+    /// The button's centre in screen pixels, if it is out.
+    pub fn button_center(&self) -> Option<Point> {
+        *self.view.button.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The overlay reported losing the keyboard.
@@ -58,6 +67,16 @@ impl Stage {
     /// menu of a button that is already out.
     pub fn summon(&self) {
         self.send(Message::Summon);
+    }
+
+    /// Tells the button that a screen recording started or ended.
+    pub fn set_recording(&self, active: bool) {
+        self.send(Message::Recording(active));
+    }
+
+    /// Keeps the button out while `active`, for the given reason.
+    pub fn hold(&self, reason: &str, active: bool) {
+        self.send(Message::Hold(reason.to_owned(), active));
     }
 
     /// Re-reads the monitors once a display change has settled.
@@ -95,8 +114,12 @@ pub fn start(window: WebviewWindow) -> Stage {
         let _ = events.send(Message::Cursor(event));
     });
 
+    let published = view.clone();
     thread::spawn(move || run(window, receiver, view));
-    Stage { sender }
+    Stage {
+        sender,
+        view: published,
+    }
 }
 
 fn monitors(window: &WebviewWindow) -> Vec<Monitor> {
@@ -180,6 +203,7 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
                 effects.extend(controller.summon(now));
                 effects
             }
+            Some(Message::Recording(active)) => controller.set_recording(active, now),
             Some(Message::MenuShapes(shapes)) => controller.set_menu_shapes(&shapes),
             Some(Message::DismissMenu(restore)) => controller.dismiss_menu(restore, now),
             // Focus also moves between the window and its web view, so check
@@ -203,6 +227,7 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
         }));
         view.watching
             .store(controller.is_watching(), Ordering::Relaxed);
+        *view.button.lock().unwrap_or_else(|e| e.into_inner()) = controller.button_center();
         apply(&window, effects);
     }
 }
@@ -238,6 +263,10 @@ fn perform(window: &WebviewWindow, effect: Effect) -> tauri::Result<()> {
         }
         Effect::Interaction(interaction) => shape::apply(window, interaction),
         Effect::Focus(focus) => apply_focus(window, focus),
+        Effect::StopRecording => {
+            crate::capture::stop_recording(window.app_handle());
+            Ok(())
+        }
         Effect::Scene(scene) => window.emit("scene", scene),
         Effect::Show => window.show(),
         Effect::Hide => window.hide(),
