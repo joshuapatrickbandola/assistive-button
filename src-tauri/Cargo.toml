@@ -37,3 +37,10 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Saving a screenshot is far too slow without these, even while developing.
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
+opt-level = 3
