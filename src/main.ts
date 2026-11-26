@@ -54,6 +54,10 @@ async function main() {
     });
   reducedMotion.addEventListener("change", () => void configure());
   await configure();
+  // Another app may own the shortcut; everything else works without it.
+  await invoke("set_shortcut", { shortcut: settings.menu.shortcut }).catch((error) =>
+    console.warn(error),
+  );
 }
 
 main();

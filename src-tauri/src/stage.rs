@@ -54,6 +54,12 @@ impl Stage {
         self.send(Message::FocusLost);
     }
 
+    /// Pops the button out near the cursor with its menu open, or toggles the
+    /// menu of a button that is already out.
+    pub fn summon(&self) {
+        self.send(Message::Summon);
+    }
+
     /// Re-reads the monitors once a display change has settled.
     pub fn displays_changed(&self, window: &WebviewWindow) {
         let sender = self.sender.clone();
@@ -298,10 +304,4 @@ pub fn stage_done(stage: State<'_, Stage>, id: u64) {
 #[tauri::command]
 pub fn stage_hold(stage: State<'_, Stage>, reason: String, active: bool) {
     stage.send(Message::Hold(reason, active));
-}
-
-/// Pops the button out near the cursor. The global shortcut will use this.
-#[tauri::command]
-pub fn stage_summon(stage: State<'_, Stage>) {
-    stage.send(Message::Summon);
 }

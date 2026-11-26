@@ -3,6 +3,7 @@ mod cursor;
 mod edge;
 mod hook;
 mod shape;
+mod shortcut;
 mod stage;
 mod system;
 
@@ -17,13 +18,14 @@ fn action_log(message: String) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             action_log,
             stage::stage_init,
             stage::stage_press,
             stage::stage_done,
             stage::stage_hold,
-            stage::stage_summon,
+            shortcut::set_shortcut,
             stage::stage_menu_shapes,
             stage::stage_menu_close,
         ])
