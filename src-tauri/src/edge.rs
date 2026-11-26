@@ -96,13 +96,16 @@ impl Edge {
     }
 }
 
-/// `Auto` is enabled unless the taskbar is on that edge.
+/// `Auto` is enabled unless the taskbar is on that edge. `AbsorbOnly` never
+/// shows a bump, but the button can still go into that edge.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EdgeMode {
     #[default]
     Auto,
     On,
+    #[serde(rename = "absorb-only")]
+    AbsorbOnly,
     Off,
 }
 
@@ -179,11 +182,16 @@ pub fn is_usable(
     along: i32,
 ) -> bool {
     let enabled = match modes.get(edge) {
-        EdgeMode::On => true,
+        EdgeMode::On | EdgeMode::AbsorbOnly => true,
         EdgeMode::Off => false,
         EdgeMode::Auto => !monitors[index].taskbar.contains(&edge),
     };
     enabled && !is_shared(monitors, index, edge, along)
+}
+
+/// Whether a bump may grow out of this edge.
+fn has_bump(modes: EdgeModes, edge: Edge) -> bool {
+    modes.get(edge) != EdgeMode::AbsorbOnly
 }
 
 /// The edge zone under the cursor, if a bump may appear there.
@@ -203,6 +211,7 @@ pub fn detect(monitors: &[Monitor], modes: EdgeModes, cursor: Point) -> Option<H
         let (start, end) = edge.span(monitor.bounds, monitor.px(CORNER));
         let inside = edge.depth(monitor.bounds, cursor) - first < zone
             && (start..=end).contains(&along)
+            && has_bump(modes, edge)
             && is_usable(monitors, modes, index, edge, along);
         inside.then_some(Hit {
             monitor: index,
@@ -296,6 +305,18 @@ pub mod tests {
             ..EdgeModes::default()
         };
         assert!(detect(&m, off, (0, 500)).is_none());
+    }
+
+    #[test]
+    fn absorb_only_edge_takes_the_button_but_shows_no_bump() {
+        let m = [monitor(0, 0, 1920, 1080)];
+        let modes = EdgeModes {
+            right: EdgeMode::AbsorbOnly,
+            ..EdgeModes::default()
+        };
+        assert!(detect(&m, modes, (1919, 500)).is_none());
+        assert!(detect(&m, modes, (0, 500)).is_some());
+        assert_eq!(nearest_edge(&m, modes, (1850, 500)), Some((0, Edge::Right)));
     }
 
     #[test]

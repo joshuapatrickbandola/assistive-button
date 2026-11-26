@@ -1,13 +1,16 @@
 /** App settings. A Settings window arrives in Phase 6; edit the defaults here for now. */
 
-/** `auto` enables an edge unless the taskbar is on it. */
-export type EdgeMode = "auto" | "on" | "off";
+/**
+ * `auto` enables an edge unless the taskbar is on it. `absorb-only` never shows
+ * a bump there, but the button can still stick to and be absorbed by that edge.
+ */
+export type EdgeMode = "auto" | "on" | "absorb-only" | "off";
 
 export interface Settings {
   button: {
     /** Diameter in logical pixels. */
     size: number;
-    /** Which screen edges the button can be pulled out of. */
+    /** What each screen edge may do. */
     edges: { left: EdgeMode; right: EdgeMode; top: EdgeMode; bottom: EdgeMode };
     /** How long the cursor rests on an edge before the bump appears. */
     hoverDelayMs: number;
@@ -25,7 +28,7 @@ export interface Settings {
 export const defaultSettings: Settings = {
   button: {
     size: 48,
-    edges: { left: "auto", right: "auto", top: "auto", bottom: "auto" },
+    edges: { left: "auto", right: "absorb-only", top: "auto", bottom: "auto" },
     hoverDelayMs: 200,
     pullThreshold: 40,
     absorbDelayMs: 3000,
