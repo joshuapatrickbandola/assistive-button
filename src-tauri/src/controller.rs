@@ -290,6 +290,14 @@ impl Controller {
         self.arming.is_some() || !matches!(self.state, State::Hidden)
     }
 
+    /// The button's centre while it is out.
+    pub fn button_center(&self) -> Option<Point> {
+        match self.state {
+            State::Out { center, .. } | State::Snapping { center, .. } => Some(center),
+            _ => None,
+        }
+    }
+
     /// When [`tick`](Self::tick) next needs calling. `None` while nothing is
     /// pending, so an idle app never wakes up.
     pub fn deadline(&self) -> Option<Instant> {

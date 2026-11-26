@@ -22,6 +22,10 @@ export interface Settings {
     dragThreshold: number;
   };
   menu: { layout: "radial" | "grid"; shortcut: string };
+  capture: {
+    /** Where captures are saved. Empty means Pictures\\AssistiveButton. */
+    folder: string;
+  };
   theme: "system" | "light" | "dark";
 }
 
@@ -35,6 +39,7 @@ export const defaultSettings: Settings = {
     dragThreshold: 5,
   },
   menu: { layout: "radial", shortcut: "Ctrl+Alt+B" },
+  capture: { folder: "" },
   theme: "system",
 };
 

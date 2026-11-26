@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -12,7 +12,7 @@ use tauri::{Emitter, PhysicalPosition, PhysicalSize, State, WebviewWindow};
 
 use crate::controller::{Config, Controller, Effect, Focus, MenuShape};
 use crate::cursor::{self, CursorEvent};
-use crate::edge::{self, EdgeModes, Monitor, Rect};
+use crate::edge::{self, EdgeModes, Monitor, Point, Rect};
 use crate::{shape, system};
 
 /// Windows reports one display change as a burst of messages while it settles.
@@ -37,16 +37,24 @@ struct HookView {
     layout: RwLock<(Vec<Monitor>, EdgeModes)>,
     /// True while the controller needs every movement, not only those at edges.
     watching: AtomicBool,
+    /// Where the button is while it is out.
+    button: Mutex<Option<Point>>,
 }
 
 pub struct Stage {
     sender: Sender<Message>,
+    view: Arc<HookView>,
 }
 
 impl Stage {
     fn send(&self, message: Message) {
         // Fails only if the controller thread is gone, as the app is quitting.
         let _ = self.sender.send(message);
+    }
+
+    /// The button's centre in screen pixels, if it is out.
+    pub fn button_center(&self) -> Option<Point> {
+        *self.view.button.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The overlay reported losing the keyboard.
@@ -95,8 +103,12 @@ pub fn start(window: WebviewWindow) -> Stage {
         let _ = events.send(Message::Cursor(event));
     });
 
+    let published = view.clone();
     thread::spawn(move || run(window, receiver, view));
-    Stage { sender }
+    Stage {
+        sender,
+        view: published,
+    }
 }
 
 fn monitors(window: &WebviewWindow) -> Vec<Monitor> {
@@ -203,6 +215,7 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
         }));
         view.watching
             .store(controller.is_watching(), Ordering::Relaxed);
+        *view.button.lock().unwrap_or_else(|e| e.into_inner()) = controller.button_center();
         apply(&window, effects);
     }
 }
