@@ -214,6 +214,16 @@ impl Controller {
         }
     }
 
+    /// Takes effect from the next event.
+    pub fn set_config(&mut self, config: Config) {
+        self.config = config;
+    }
+
+    /// False while idle, when only movements at a screen edge matter.
+    pub fn is_watching(&self) -> bool {
+        self.arming.is_some() || !matches!(self.state, State::Hidden)
+    }
+
     /// When [`tick`](Self::tick) next needs calling. `None` while nothing is
     /// pending, so an idle app never wakes up.
     pub fn deadline(&self) -> Option<Instant> {

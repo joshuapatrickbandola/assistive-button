@@ -1,9 +1,21 @@
-/** App settings. Persisted to a local JSON file from Phase 6; edit the defaults here for now. */
+/** App settings. A Settings window arrives in Phase 6; edit the defaults here for now. */
+
+/** `auto` enables an edge unless the taskbar is on it. */
+export type EdgeMode = "auto" | "on" | "off";
+
 export interface Settings {
   button: {
     /** Diameter in logical pixels. */
     size: number;
-    /** Pointer travel, in logical pixels, that turns a click into a drag. */
+    /** Which screen edges the button can be pulled out of. */
+    edges: { left: EdgeMode; right: EdgeMode; top: EdgeMode; bottom: EdgeMode };
+    /** How long the cursor rests on an edge before the bump appears. */
+    hoverDelayMs: number;
+    /** How far to drag the bump, in logical pixels, to pull the button out. */
+    pullThreshold: number;
+    /** How long an untouched button stays out. */
+    absorbDelayMs: number;
+    /** Pointer travel that turns a click on the button into a drag. */
     dragThreshold: number;
   };
   menu: { layout: "radial" | "grid"; shortcut: string };
@@ -13,6 +25,10 @@ export interface Settings {
 export const defaultSettings: Settings = {
   button: {
     size: 48,
+    edges: { left: "auto", right: "auto", top: "auto", bottom: "auto" },
+    hoverDelayMs: 200,
+    pullThreshold: 40,
+    absorbDelayMs: 3000,
     dragThreshold: 5,
   },
   menu: { layout: "radial", shortcut: "Ctrl+Alt+Space" },

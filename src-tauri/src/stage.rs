@@ -1,0 +1,247 @@
+//! Connects the [`Controller`] to the real world: feeds it mouse events and time
+//! on its own thread, and carries out its effects on the overlay window.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, RwLock};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use tauri::{Emitter, PhysicalPosition, PhysicalSize, State, WebviewWindow};
+
+use crate::controller::{Config, Controller, Effect};
+use crate::cursor::{self, CursorEvent};
+use crate::edge::{self, EdgeModes, Monitor, Rect};
+use crate::{shape, system};
+
+/// Windows reports one display change as a burst of messages while it settles.
+const DISPLAY_SETTLE: Duration = Duration::from_millis(500);
+
+enum Message {
+    Configure(Config),
+    Cursor(CursorEvent),
+    Press,
+    SceneDone(u64),
+    Hold(String, bool),
+    Summon,
+    Monitors(Vec<Monitor>),
+}
+
+/// What the mouse hook needs to decide whether an event matters.
+#[derive(Default)]
+struct HookView {
+    layout: RwLock<(Vec<Monitor>, EdgeModes)>,
+    /// True while the controller needs every movement, not only those at edges.
+    watching: AtomicBool,
+}
+
+pub struct Stage {
+    sender: Sender<Message>,
+}
+
+impl Stage {
+    fn send(&self, message: Message) {
+        // Fails only if the controller thread is gone, as the app is quitting.
+        let _ = self.sender.send(message);
+    }
+
+    /// Re-reads the monitors once a display change has settled.
+    pub fn displays_changed(&self, window: &WebviewWindow) {
+        let sender = self.sender.clone();
+        let window = window.clone();
+        thread::spawn(move || {
+            thread::sleep(DISPLAY_SETTLE);
+            let _ = sender.send(Message::Monitors(monitors(&window)));
+        });
+    }
+}
+
+pub fn start(window: WebviewWindow) -> Stage {
+    let (sender, receiver) = mpsc::channel();
+    let view = Arc::new(HookView::default());
+
+    let events = sender.clone();
+    let hook_view = view.clone();
+    let mut was_at_edge = false;
+    cursor::watch(move |event| {
+        // While hidden, only movements at (or just leaving) an edge are passed
+        // on, so ordinary mouse use does not wake the controller.
+        if let CursorEvent::Move(point) = event {
+            let at_edge = hook_view
+                .layout
+                .try_read()
+                .is_ok_and(|layout| edge::detect(&layout.0, layout.1, point).is_some());
+            let relevant = at_edge || was_at_edge || hook_view.watching.load(Ordering::Relaxed);
+            was_at_edge = at_edge;
+            if !relevant {
+                return;
+            }
+        }
+        let _ = events.send(Message::Cursor(event));
+    });
+
+    thread::spawn(move || run(window, receiver, view));
+    Stage { sender }
+}
+
+fn monitors(window: &WebviewWindow) -> Vec<Monitor> {
+    window
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|monitor| {
+            let bounds = Rect {
+                x: monitor.position().x,
+                y: monitor.position().y,
+                width: monitor.size().width as i32,
+                height: monitor.size().height as i32,
+            };
+            let area = monitor.work_area();
+            let work_area = Rect {
+                x: area.position.x,
+                y: area.position.y,
+                width: area.size.width as i32,
+                height: area.size.height as i32,
+            };
+            Monitor {
+                bounds,
+                scale: monitor.scale_factor(),
+                taskbar: system::taskbar_edges(bounds, work_area),
+            }
+        })
+        .collect()
+}
+
+/// Sleeps until a message arrives or the controller's next deadline. With
+/// nothing pending it blocks, using no CPU.
+fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) {
+    // Nothing happens until the UI has sent the settings.
+    let mut controller: Option<Controller> = None;
+    loop {
+        let deadline = controller.as_ref().and_then(Controller::deadline);
+        let message = match deadline {
+            Some(at) => match receiver.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                Ok(message) => Some(message),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => return,
+            },
+            None => match receiver.recv() {
+                Ok(message) => Some(message),
+                Err(_) => return,
+            },
+        };
+        let now = Instant::now();
+
+        if let Some(Message::Configure(config)) = message {
+            let list = monitors(&window);
+            if let Ok(mut layout) = view.layout.write() {
+                *layout = (list.clone(), config.edges);
+            }
+            match controller.as_mut() {
+                Some(controller) => controller.set_config(config),
+                None => controller = Some(Controller::new(config, list)),
+            }
+            continue;
+        }
+        let Some(controller) = controller.as_mut() else {
+            continue;
+        };
+
+        let mut effects = match message {
+            None | Some(Message::Configure(_)) => Vec::new(),
+            Some(Message::Cursor(CursorEvent::Move(point))) => controller.cursor_moved(point, now),
+            Some(Message::Cursor(CursorEvent::Down(point))) => controller.button_down(point, now),
+            Some(Message::Cursor(CursorEvent::Up(point))) => controller.button_up(point, now),
+            Some(Message::Press) => controller.press(now),
+            Some(Message::SceneDone(id)) => controller.scene_done(id, now),
+            Some(Message::Hold(reason, active)) => controller.set_hold(&reason, active, now),
+            Some(Message::Summon) => {
+                let mut effects = Vec::new();
+                // The hook skips most movements while hidden, so ask again.
+                if let Ok(cursor) = window.cursor_position() {
+                    effects = controller.cursor_moved((cursor.x as i32, cursor.y as i32), now);
+                }
+                effects.extend(controller.summon(now));
+                effects
+            }
+            Some(Message::Monitors(list)) => {
+                if let Ok(mut layout) = view.layout.write() {
+                    layout.0 = list.clone();
+                }
+                controller.set_monitors(list, now)
+            }
+        };
+        // Also run due timers after messages, so a busy mouse cannot delay them.
+        effects.extend(controller.tick(Instant::now(), || {
+            system::mouse_button_held() || system::fullscreen_app_active()
+        }));
+        view.watching
+            .store(controller.is_watching(), Ordering::Relaxed);
+        apply(&window, effects);
+    }
+}
+
+fn apply(window: &WebviewWindow, effects: Vec<Effect>) {
+    if effects.is_empty() {
+        return;
+    }
+    let target = window.clone();
+    // One closure per batch, run in order on the window's thread.
+    let queued = window.run_on_main_thread(move || {
+        for effect in effects {
+            if let Err(error) = perform(&target, effect) {
+                eprintln!("could not update the overlay: {error}");
+            }
+        }
+    });
+    if let Err(error) = queued {
+        eprintln!("could not reach the overlay: {error}");
+    }
+}
+
+fn perform(window: &WebviewWindow, effect: Effect) -> tauri::Result<()> {
+    match effect {
+        Effect::Frame { origin, side } => {
+            let size = PhysicalSize::new(side as u32, side as u32);
+            window.set_position(PhysicalPosition::new(origin.0, origin.1))?;
+            // Checked after moving: changing monitor can change the size.
+            if window.inner_size()? != size {
+                window.set_size(size)?;
+            }
+            Ok(())
+        }
+        Effect::Interaction(interaction) => shape::apply(window, interaction),
+        Effect::Scene(scene) => window.emit("scene", scene),
+        Effect::Show => window.show(),
+        Effect::Hide => window.hide(),
+    }
+}
+
+/// Applies the settings from the UI. Called at startup and when they change.
+#[tauri::command]
+pub fn stage_init(stage: State<'_, Stage>, config: Config) {
+    stage.send(Message::Configure(config));
+}
+
+/// The overlay was pressed on the bump or the button.
+#[tauri::command]
+pub fn stage_press(stage: State<'_, Stage>) {
+    stage.send(Message::Press);
+}
+
+#[tauri::command]
+pub fn stage_done(stage: State<'_, Stage>, id: u64) {
+    stage.send(Message::SceneDone(id));
+}
+
+/// Keeps the button out while `active`: an open menu, a recording and so on.
+#[tauri::command]
+pub fn stage_hold(stage: State<'_, Stage>, reason: String, active: bool) {
+    stage.send(Message::Hold(reason, active));
+}
+
+/// Pops the button out near the cursor. The global shortcut will use this.
+#[tauri::command]
+pub fn stage_summon(stage: State<'_, Stage>) {
+    stage.send(Message::Summon);
+}

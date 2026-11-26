@@ -1,20 +1,32 @@
-//! Window shape. Clipping the square window to an ellipse means the corners are
-//! not part of the window at all, so clicks there reach whatever is behind it.
+//! Which parts of the overlay window receive the mouse. Anything outside is not
+//! part of the window at all, so clicks there reach whatever is behind it.
 
 use tauri::WebviewWindow;
 
-/// Clips the window to the circle that fills its current size.
+use crate::controller::Interaction;
+
 #[cfg(windows)]
-pub fn apply_circle(window: &WebviewWindow) -> tauri::Result<()> {
+pub fn apply(window: &WebviewWindow, interaction: Interaction) -> tauri::Result<()> {
     use windows::Win32::Graphics::Gdi::{CreateEllipticRgn, DeleteObject, SetWindowRgn};
 
-    let size = window.outer_size()?;
+    window.set_ignore_cursor_events(interaction == Interaction::PassThrough)?;
     let hwnd = window.hwnd()?;
     // SAFETY: `hwnd` belongs to a live window. The system takes ownership of the
     // region when `SetWindowRgn` succeeds, so it is only deleted on failure.
+    // No region means the whole window.
     unsafe {
-        let region = CreateEllipticRgn(0, 0, size.width as i32 + 1, size.height as i32 + 1);
-        if SetWindowRgn(hwnd, Some(region), true) == 0 {
+        let region = match interaction {
+            Interaction::Ellipse { center, radius } => Some(CreateEllipticRgn(
+                center.0 - radius.0,
+                center.1 - radius.1,
+                center.0 + radius.0 + 1,
+                center.1 + radius.1 + 1,
+            )),
+            Interaction::PassThrough | Interaction::Capture => None,
+        };
+        if SetWindowRgn(hwnd, region, true) == 0
+            && let Some(region) = region
+        {
             let _ = DeleteObject(region.into());
         }
     }
@@ -22,6 +34,6 @@ pub fn apply_circle(window: &WebviewWindow) -> tauri::Result<()> {
 }
 
 #[cfg(not(windows))]
-pub fn apply_circle(_window: &WebviewWindow) -> tauri::Result<()> {
-    Ok(())
+pub fn apply(window: &WebviewWindow, interaction: Interaction) -> tauri::Result<()> {
+    window.set_ignore_cursor_events(interaction == Interaction::PassThrough)
 }
