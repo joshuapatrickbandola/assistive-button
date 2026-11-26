@@ -64,10 +64,14 @@ void main() {
   float fromEdge = dot(p - uPoint, uNormal);
   if (uEdge.x > 0.5) {
     float t = dot(p - uPoint, vec2(-uNormal.y, uNormal.x));
-    float bulge = uEdge.y * exp(-pow(t / 22.0, 2.0));
     float ripple = uEdge.z * cos(abs(t) * 0.16 - uEdge.w) * exp(-pow(t / 70.0, 2.0));
     // The surface rests 2px off screen, so a flat edge draws nothing.
-    float surface = fromEdge + 2.0 - bulge - ripple;
+    float surface = fromEdge + 2.0 - ripple;
+    // The bump is a round drop behind the edge, pushing out through it. Blending
+    // the two gives it a dome with soft shoulders.
+    float height = max(uEdge.y, 0.0);
+    float dome = length(vec2(t, fromEdge - (height - 2.0 - 26.0))) - 26.0;
+    surface = smoothMin(surface, dome, 16.0 * min(height / 10.0, 1.0));
     distance = smoothMin(distance, surface, uBlend);
   }
 
