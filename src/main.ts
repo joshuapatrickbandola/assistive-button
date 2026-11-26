@@ -2,9 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Director, type Scene } from "./liquid/director";
 import { ActionMenu, type MenuRequest } from "./menu/menu";
+import { RecordingIndicator } from "./recording/indicator";
 import { loadSettings } from "./settings";
 
-type BackendScene = Scene | ({ kind: "menu-open" } & MenuRequest) | { kind: "menu-close" };
+type BackendScene =
+  | Scene
+  | ({ kind: "menu-open" } & MenuRequest)
+  | { kind: "menu-close" }
+  | { kind: "recording"; active: boolean; dx: number; dy: number };
 
 /** Time for the menu to fade and focus to return before an action does its work. */
 const ACTION_DELAY_MS = 150;
@@ -33,11 +38,23 @@ async function main() {
     },
   });
 
+  const recording = new RecordingIndicator(
+    document.querySelector<HTMLDivElement>("#recording")!,
+    settings.button.size,
+  );
+
   await listen<BackendScene>("scene", ({ payload }) => {
     if (payload.kind === "menu-open") void menu.open(payload);
     else if (payload.kind === "menu-close") menu.close();
+    else if (payload.kind === "recording") {
+      if (payload.active) recording.show(payload.dx, payload.dy);
+      else recording.hide();
+    }
     else {
-      if (payload.kind === "clear") menu.close();
+      if (payload.kind === "clear") {
+        menu.close();
+        recording.hide();
+      }
       director.show(payload);
     }
   });

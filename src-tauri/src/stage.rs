@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::{Emitter, PhysicalPosition, PhysicalSize, State, WebviewWindow};
+use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
 
 use crate::controller::{Config, Controller, Effect, Focus, MenuShape};
 use crate::cursor::{self, CursorEvent};
@@ -25,6 +25,7 @@ enum Message {
     SceneDone(u64),
     Hold(String, bool),
     Summon,
+    Recording(bool),
     MenuShapes(Vec<MenuShape>),
     DismissMenu(bool),
     FocusLost,
@@ -66,6 +67,16 @@ impl Stage {
     /// menu of a button that is already out.
     pub fn summon(&self) {
         self.send(Message::Summon);
+    }
+
+    /// Tells the button that a screen recording started or ended.
+    pub fn set_recording(&self, active: bool) {
+        self.send(Message::Recording(active));
+    }
+
+    /// Keeps the button out while `active`, for the given reason.
+    pub fn hold(&self, reason: &str, active: bool) {
+        self.send(Message::Hold(reason.to_owned(), active));
     }
 
     /// Re-reads the monitors once a display change has settled.
@@ -192,6 +203,7 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
                 effects.extend(controller.summon(now));
                 effects
             }
+            Some(Message::Recording(active)) => controller.set_recording(active, now),
             Some(Message::MenuShapes(shapes)) => controller.set_menu_shapes(&shapes),
             Some(Message::DismissMenu(restore)) => controller.dismiss_menu(restore, now),
             // Focus also moves between the window and its web view, so check
@@ -251,6 +263,10 @@ fn perform(window: &WebviewWindow, effect: Effect) -> tauri::Result<()> {
         }
         Effect::Interaction(interaction) => shape::apply(window, interaction),
         Effect::Focus(focus) => apply_focus(window, focus),
+        Effect::StopRecording => {
+            crate::capture::stop_recording(window.app_handle());
+            Ok(())
+        }
         Effect::Scene(scene) => window.emit("scene", scene),
         Effect::Show => window.show(),
         Effect::Hide => window.hide(),

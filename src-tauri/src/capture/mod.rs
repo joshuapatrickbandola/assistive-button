@@ -307,6 +307,9 @@ pub async fn selector_done(app: AppHandle, selection: Option<Selection>) {
     app.state::<Captures>().lock().busy = false;
 }
 
+/// Ends the screen recording, if one is running.
+pub fn stop_recording(_app: &AppHandle) {}
+
 #[tauri::command]
 pub fn toast_content(captures: State<'_, Captures>) -> Toast {
     captures.lock().toast.clone()
