@@ -1,21 +1,28 @@
+mod button;
 mod config;
 mod geometry;
 mod hook;
 mod shape;
 
-use tauri::{LogicalSize, Manager, WindowEvent};
+use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(button::Button::default())
+        .invoke_handler(tauri::generate_handler![
+            button::button_init,
+            button::drag_start,
+            button::drag_move,
+            button::drag_end,
+        ])
         .setup(|app| {
             let window = app
                 .get_webview_window("main")
                 .ok_or("main window is missing")?;
             hook::install(&window)?;
-            window.set_size(LogicalSize::new(48.0, 48.0))?;
-            shape::apply_circle(&window)?;
-            // The size changes with the monitor's DPI, so the clip has to follow.
+            // The size changes with the settings and the monitor's DPI, so the
+            // clip has to follow every resize.
             let target = window.clone();
             window.on_window_event(move |event| {
                 if matches!(event, WindowEvent::Resized(_)) {

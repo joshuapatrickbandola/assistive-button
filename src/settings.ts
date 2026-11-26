@@ -7,6 +7,8 @@ export interface Settings {
     idleOpacity: number;
     /** Gap from the screen edge after snapping, in logical pixels. */
     edgeInset: number;
+    /** Pointer travel, in logical pixels, that turns a click into a drag. */
+    dragThreshold: number;
     /** Slide half off the edge when idle. */
     autoTuck: boolean;
     autoTuckDelayMs: number;
@@ -20,6 +22,7 @@ export const defaultSettings: Settings = {
     size: 48,
     idleOpacity: 0.3,
     edgeInset: 6,
+    dragThreshold: 5,
     autoTuck: false,
     autoTuckDelayMs: 3000,
   },
