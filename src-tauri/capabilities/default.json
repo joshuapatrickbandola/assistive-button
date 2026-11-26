@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "The overlay and the capture popups",
-  "windows": ["main", "toast-*"],
+  "windows": ["main", "selector-*", "toast-*"],
   "permissions": [
     "core:default"
   ]

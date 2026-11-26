@@ -1,6 +1,6 @@
 //! Screen capture. A screenshot grabs one frame of the button's monitor with
-//! this app's windows left out. The result is saved, copied and announced in a
-//! toast.
+//! this app's windows left out. For a region, the user then picks it on that
+//! frozen frame. The result is saved, copied and announced in a toast.
 
 mod grab;
 mod picture;
@@ -12,15 +12,33 @@ use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
-use serde::Serialize;
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State, WebviewWindow, WindowEvent};
 
 use crate::edge::Rect;
 use crate::stage::Stage;
+use crate::system;
 use picture::Picture;
 
 /// Time for Windows to apply a change to what captures can see.
 const EXCLUDE_SETTLE: Duration = Duration::from_millis(80);
+/// A selector that has not appeared by now never will.
+const SELECTOR_TIMEOUT: Duration = Duration::from_secs(6);
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Full,
+    Region,
+}
+
+/// A frozen frame waiting for the user to pick a region.
+struct Pending {
+    picture: Picture,
+    monitor: Rect,
+    folder: PathBuf,
+    previous_focus: isize,
+}
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +52,7 @@ pub struct Toast {
 #[derive(Default)]
 struct Inner {
     busy: bool,
+    pending: Option<Pending>,
     toast: Toast,
     /// The only file the toast can open: the UI never passes paths in.
     last_saved: Option<PathBuf>,
@@ -46,6 +65,15 @@ impl Captures {
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.0.lock().unwrap_or_else(|error| error.into_inner())
     }
+}
+
+/// The chosen part, in pixels of the frozen frame.
+#[derive(Debug, Deserialize)]
+pub struct Selection {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
 }
 
 /// `folder` if given, otherwise `Pictures\AssistiveButton`.
@@ -132,9 +160,57 @@ fn grab_without_button(app: &AppHandle, handle: isize) -> Result<Picture, String
     picture
 }
 
+/// Opens the selector over the frozen frame.
+fn select_region(app: &AppHandle, pending: Pending) -> Result<(), String> {
+    let monitor = pending.monitor;
+    app.state::<Captures>().lock().pending = Some(pending);
+    let window = popup::selector(app, monitor).map_err(|error| error.to_string())?;
+
+    let handle = app.clone();
+    window.on_window_event(move |event| match event {
+        // Closed some other way, such as Alt+F4.
+        WindowEvent::Destroyed => abandon(&handle),
+        // Switching to another app cancels.
+        WindowEvent::Focused(false) => cancel_if_left(&handle),
+        _ => {}
+    });
+    let handle = app.clone();
+    thread::spawn(move || {
+        thread::sleep(SELECTOR_TIMEOUT);
+        if !window.is_visible().unwrap_or(true) {
+            eprintln!("the region selector did not load");
+            popup::close_all(&handle, popup::SELECTOR);
+        }
+    });
+    Ok(())
+}
+
+fn abandon(app: &AppHandle) {
+    let captures = app.state::<Captures>();
+    let mut inner = captures.lock();
+    // A finished selection has already taken the frame and manages `busy` itself.
+    if inner.pending.take().is_some() {
+        inner.busy = false;
+    }
+}
+
+/// Focus also moves between a window and its web view, so check who has it.
+fn cancel_if_left(app: &AppHandle) {
+    let foreground = system::foreground_window();
+    let ours = app.webview_windows().values().any(|window| {
+        window
+            .hwnd()
+            .is_ok_and(|hwnd| hwnd.0 as isize == foreground)
+    });
+    if !ours && foreground != 0 {
+        popup::close_all(app, popup::SELECTOR);
+        abandon(app);
+    }
+}
+
 /// Runs off the UI thread: creating windows from it would deadlock.
 #[tauri::command]
-pub async fn capture_screenshot(app: AppHandle, folder: String) -> Result<(), String> {
+pub async fn capture_screenshot(app: AppHandle, mode: Mode, folder: String) -> Result<(), String> {
     {
         let captures = app.state::<Captures>();
         let mut inner = captures.lock();
@@ -151,22 +227,83 @@ pub async fn capture_screenshot(app: AppHandle, folder: String) -> Result<(), St
         app.state::<Captures>().lock().busy = false;
         return Err("no monitor to capture".into());
     };
-    let outcome = target_folder(&app, &folder).and_then(|folder| {
-        let picture = grab_without_button(&app, handle)?;
-        finish(&app, picture, monitor, folder);
-        Ok(())
-    });
-    app.state::<Captures>().lock().busy = false;
+    let previous_focus = system::foreground_window();
+    let result = target_folder(&app, &folder)
+        .and_then(|folder| Ok((grab_without_button(&app, handle)?, folder)));
+    let outcome = match result {
+        Ok((picture, folder)) => match mode {
+            Mode::Full => {
+                finish(&app, picture, monitor, folder);
+                Ok(())
+            }
+            Mode::Region => {
+                let pending = Pending {
+                    picture,
+                    monitor,
+                    folder,
+                    previous_focus,
+                };
+                // Stays busy until the selector reports back.
+                match select_region(&app, pending) {
+                    Ok(()) => return Ok(()),
+                    Err(error) => Err(error),
+                }
+            }
+        },
+        Err(error) => Err(error),
+    };
+    {
+        let captures = app.state::<Captures>();
+        let mut inner = captures.lock();
+        inner.pending = None;
+        inner.busy = false;
+    }
     if let Err(error) = &outcome {
         report_failure(&app, monitor, error.clone());
     }
     outcome
 }
 
-/// The calling popup has drawn itself.
+/// The frozen frame: width and height as little-endian `u32`s, then RGBA pixels.
+#[tauri::command]
+pub fn selector_image(captures: State<'_, Captures>) -> Result<tauri::ipc::Response, String> {
+    let inner = captures.lock();
+    let picture = &inner
+        .pending
+        .as_ref()
+        .ok_or("there is no capture waiting")?
+        .picture;
+    let mut bytes = Vec::with_capacity(8 + picture.pixels.len());
+    bytes.extend_from_slice(&picture.width.to_le_bytes());
+    bytes.extend_from_slice(&picture.height.to_le_bytes());
+    bytes.extend_from_slice(&picture.pixels);
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// The calling popup has drawn itself. Only the selector takes the keyboard.
 #[tauri::command]
 pub fn popup_ready(window: WebviewWindow) -> Result<(), String> {
-    window.show().map_err(|error| error.to_string())
+    window.show().map_err(|error| error.to_string())?;
+    if window.label().starts_with(popup::SELECTOR) {
+        window.set_focus().map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// The user picked a region, or cancelled with `None`.
+#[tauri::command]
+pub async fn selector_done(app: AppHandle, selection: Option<Selection>) {
+    let Some(pending) = app.state::<Captures>().lock().pending.take() else {
+        return;
+    };
+    // While we still have the foreground, we may hand it back.
+    system::activate_window(pending.previous_focus);
+    popup::close_all(&app, popup::SELECTOR);
+    let part = selection.and_then(|s| pending.picture.crop(s.x, s.y, s.width, s.height));
+    if let Some(part) = part {
+        finish(&app, part, pending.monitor, pending.folder);
+    }
+    app.state::<Captures>().lock().busy = false;
 }
 
 #[tauri::command]

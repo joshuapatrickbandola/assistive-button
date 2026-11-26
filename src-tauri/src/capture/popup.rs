@@ -1,15 +1,17 @@
-//! The short-lived window used by captures: the toast. It is created when
-//! needed and closed afterwards, so it costs nothing while the app is idle.
+//! The short-lived windows used by captures: the region selector and the toast.
+//! They are created when needed and closed afterwards, so they cost nothing
+//! while the app is idle.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use tauri::{
-    AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
 
 use crate::edge::Rect;
 
+pub const SELECTOR: &str = "selector";
 pub const TOAST: &str = "toast";
 
 const TOAST_SIZE: (f64, f64) = (336.0, 96.0);
@@ -31,7 +33,7 @@ pub fn close_all(app: &AppHandle, kind: &str) {
 }
 
 /// Hidden until its page asks to be shown, which avoids a blank flash.
-fn build(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
+fn build(app: &AppHandle, kind: &str, focusable: bool) -> tauri::Result<WebviewWindow> {
     WebviewWindowBuilder::new(
         app,
         label(kind),
@@ -45,15 +47,29 @@ fn build(app: &AppHandle, kind: &str) -> tauri::Result<WebviewWindow> {
     .always_on_top(true)
     .skip_taskbar(true)
     .focused(false)
-    .focusable(false)
+    .focusable(focusable)
     .visible(false)
     .build()
+}
+
+/// A borderless window covering exactly one monitor.
+pub fn selector(app: &AppHandle, monitor: Rect) -> tauri::Result<WebviewWindow> {
+    let window = build(app, SELECTOR, true)?;
+    let position = PhysicalPosition::new(monitor.x, monitor.y);
+    let size = PhysicalSize::new(monitor.width as u32, monitor.height as u32);
+    window.set_shadow(false)?;
+    window.set_position(position)?;
+    window.set_size(size)?;
+    // Arriving on a monitor with another scale can change the size.
+    window.set_position(position)?;
+    window.set_size(size)?;
+    Ok(window)
 }
 
 /// A small window in the bottom-right corner of the monitor's work area.
 pub fn toast(app: &AppHandle, monitor: Rect) -> tauri::Result<WebviewWindow> {
     close_all(app, TOAST);
-    let window = build(app, TOAST)?;
+    let window = build(app, TOAST, false)?;
     let found = app
         .available_monitors()?
         .into_iter()
