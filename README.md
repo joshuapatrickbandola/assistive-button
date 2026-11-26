@@ -1,14 +1,14 @@
 # Assistive Button
 
-A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. A menu of quick actions arrives in Phase 2. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
+A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions (placeholders for now). Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 1 (edge-bump button). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 2 (action menu). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
 - Rust (stable, MSVC) via `winget install Rustlang.Rustup`
 - Visual Studio 2022 Build Tools with the "Desktop development with C++" workload
-- Node.js 20+ and npm
+- Node.js 22.18+ and npm
 - WebView2 runtime (preinstalled on Windows 11)
 
 ## Using the button
@@ -19,12 +19,46 @@ Status: Phase 1 (edge-bump button). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC
 
 No bump appears while a mouse button is held, within 40px of a corner, while a fullscreen app is in front, on the right edge or the taskbar edge (by default), or where two monitors meet. The right edge still takes the button when it sticks or is absorbed. With Windows "Animation effects" turned off, simple fades replace the liquid motion.
 
+## The menu
+
+Click the button, or press `Ctrl+Alt+B` anywhere. If the button is hidden, the shortcut pops it out of the edge nearest the cursor. The items fan out away from the edges.
+
+| Key | Does |
+|---|---|
+| Arrow keys, `Tab`, `Shift+Tab` | Move between actions |
+| `Home`, `End` | First or last action |
+| `Enter`, `Space` | Run the selected action |
+| `Esc` | Close the menu |
+
+The menu also closes when you choose an action, click the button again, drag it, click elsewhere or switch apps. The button stays out while the menu is open. The app takes keyboard focus only while the menu is open, and gives it back when you close it from the keyboard or the menu. The menu follows the system's light or dark theme.
+
+## Adding an action
+
+1. Create a file in `src/actions/` that exports an `Action`:
+
+```ts
+import type { Action } from "./types";
+
+export const example: Action = {
+  id: "example",
+  label: "Example",
+  icon: '<circle cx="12" cy="12" r="8"/>', // inner markup of a 24x24 stroked SVG
+  run: async () => console.log("ran"),
+  isAvailable: async () => true, // false hides it
+};
+```
+
+2. Add it to the list in `src/actions/index.ts`. The list's order is the menu's order.
+
+The radial menu fits about five to seven actions, depending on the space around the button. Beyond that they crowd together; a grid layout will be needed before then.
+
 ## Run, build, configure
 
 ```
 npm install
 npm run tauri dev      # run in development
 npm run tauri build    # produce the installer
+npm test               # menu layout tests (Node 22.18 or newer)
 cd src-tauri && cargo test --lib   # backend tests
 ```
 
@@ -41,7 +75,9 @@ Configuration lives in `src/settings.ts` (defaults) for now; a Settings window a
 | `absorbDelayMs` | 3000 | How long an untouched button stays out |
 | `dragThreshold` | 5 | Pointer travel that turns a click on the button into a drag |
 
-The 3-second timer restarts while the button is hovered or dragged. Features that need the button to stay out (an open menu, a recording, a focus timer, muted mic) call the `stage_hold` command with a reason, and again with `active: false` when done.
+The shortcut is `menu.shortcut` (default `Ctrl+Alt+B`; empty for none). If another app already uses it, the app says so in the terminal and runs without it. `menu.layout` and `theme` take effect in Phase 6.
+
+The 3-second timer restarts while the button is hovered or dragged, and does not run while the menu is open. Features that need the button to stay out (a recording, a focus timer, muted mic) call the `stage_hold` command with a reason, and again with `active: false` when done.
 
 ## Permissions and privacy
 
@@ -52,6 +88,7 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
 - `src/` UI (TypeScript)
   - `src/liquid/` WebGL renderer, springs and animation of each scene
   - `src/actions/` one file per action, registered in `src/actions/index.ts`
+  - `src/menu/` radial menu and its layout (tests in `tests/`)
   - `src/settings.ts` settings module
 - `src-tauri/src/` Rust backend
   - `controller.rs` the button's behaviour, as a testable state machine
@@ -60,6 +97,10 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `shape.rs` which parts of the window accept clicks
 
 ## Changelog
+
+### Phase 2: action menu
+- Radial menu on click or `Ctrl+Alt+B`, with tooltips, keyboard support and light and dark themes.
+- Action registry with three placeholder actions.
 
 ### Phase 1 redesign: edge bump
 - Nothing is on screen while idle. Resting on an edge shows a bump, and dragging it out produces the button.

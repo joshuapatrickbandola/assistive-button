@@ -1,6 +1,7 @@
 //! Connects the [`Controller`] to the real world: feeds it mouse events and time
 //! on its own thread, and carries out its effects on the overlay window.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, RwLock};
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{Emitter, PhysicalPosition, PhysicalSize, State, WebviewWindow};
 
-use crate::controller::{Config, Controller, Effect};
+use crate::controller::{Config, Controller, Effect, Focus, MenuShape};
 use crate::cursor::{self, CursorEvent};
 use crate::edge::{self, EdgeModes, Monitor, Rect};
 use crate::{shape, system};
@@ -24,6 +25,9 @@ enum Message {
     SceneDone(u64),
     Hold(String, bool),
     Summon,
+    MenuShapes(Vec<MenuShape>),
+    DismissMenu(bool),
+    FocusLost,
     Monitors(Vec<Monitor>),
 }
 
@@ -43,6 +47,17 @@ impl Stage {
     fn send(&self, message: Message) {
         // Fails only if the controller thread is gone, as the app is quitting.
         let _ = self.sender.send(message);
+    }
+
+    /// The overlay reported losing the keyboard.
+    pub fn focus_lost(&self) {
+        self.send(Message::FocusLost);
+    }
+
+    /// Pops the button out near the cursor with its menu open, or toggles the
+    /// menu of a button that is already out.
+    pub fn summon(&self) {
+        self.send(Message::Summon);
     }
 
     /// Re-reads the monitors once a display change has settled.
@@ -105,6 +120,7 @@ fn monitors(window: &WebviewWindow) -> Vec<Monitor> {
             };
             Monitor {
                 bounds,
+                work_area,
                 scale: monitor.scale_factor(),
                 taskbar: system::taskbar_edges(bounds, work_area),
             }
@@ -164,6 +180,16 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
                 effects.extend(controller.summon(now));
                 effects
             }
+            Some(Message::MenuShapes(shapes)) => controller.set_menu_shapes(&shapes),
+            Some(Message::DismissMenu(restore)) => controller.dismiss_menu(restore, now),
+            // Focus also moves between the window and its web view, so check
+            // that another app really took over, for example with Alt+Tab.
+            Some(Message::FocusLost) => match window.hwnd() {
+                Ok(own) if system::foreground_window() != own.0 as isize => {
+                    controller.dismiss_menu(false, now)
+                }
+                _ => Vec::new(),
+            },
             Some(Message::Monitors(list)) => {
                 if let Ok(mut layout) = view.layout.write() {
                     layout.0 = list.clone();
@@ -211,10 +237,50 @@ fn perform(window: &WebviewWindow, effect: Effect) -> tauri::Result<()> {
             Ok(())
         }
         Effect::Interaction(interaction) => shape::apply(window, interaction),
+        Effect::Focus(focus) => apply_focus(window, focus),
         Effect::Scene(scene) => window.emit("scene", scene),
         Effect::Show => window.show(),
         Effect::Hide => window.hide(),
     }
+}
+
+thread_local! {
+    /// The window that had the keyboard before the menu took it. Only used on the
+    /// window's thread, where every effect runs.
+    static PREVIOUS_FOCUS: Cell<isize> = const { Cell::new(0) };
+}
+
+/// The overlay never takes the keyboard, except while its menu is open.
+fn apply_focus(window: &WebviewWindow, focus: Focus) -> tauri::Result<()> {
+    match focus {
+        Focus::Take => {
+            let own = window.hwnd()?.0 as isize;
+            let previous = system::foreground_window();
+            if previous != own {
+                PREVIOUS_FOCUS.set(previous);
+            }
+            window.set_focusable(true)?;
+            window.set_focus()
+        }
+        Focus::Release { restore } => {
+            // While we still hold the foreground, we may hand it on.
+            if restore {
+                system::activate_window(PREVIOUS_FOCUS.get());
+            }
+            window.set_focusable(false)
+        }
+    }
+}
+
+#[tauri::command]
+pub fn stage_menu_shapes(stage: State<'_, Stage>, shapes: Vec<MenuShape>) {
+    stage.send(Message::MenuShapes(shapes));
+}
+
+/// Closes the menu, for Escape or a chosen action.
+#[tauri::command]
+pub fn stage_menu_close(stage: State<'_, Stage>, restore: bool) {
+    stage.send(Message::DismissMenu(restore));
 }
 
 /// Applies the settings from the UI. Called at startup and when they change.
@@ -238,10 +304,4 @@ pub fn stage_done(stage: State<'_, Stage>, id: u64) {
 #[tauri::command]
 pub fn stage_hold(stage: State<'_, Stage>, reason: String, active: bool) {
     stage.send(Message::Hold(reason, active));
-}
-
-/// Pops the button out near the cursor. The global shortcut will use this.
-#[tauri::command]
-pub fn stage_summon(stage: State<'_, Stage>) {
-    stage.send(Message::Summon);
 }

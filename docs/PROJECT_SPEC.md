@@ -108,7 +108,7 @@ I want a small floating circle that stays on my desktop, a bit like iPhone's Ass
 - The menu uses icon buttons with tooltips and a consistent minimal style (rounded, subtle blur or translucent background, light and dark themes following the OS theme).
 - Close the menu on: clicking outside, pressing `Esc`, choosing an action, or clicking the button again.
 - **Keyboard support:** arrow keys or Tab to move through actions, Enter to run one.
-- **Global shortcut** (for example `Ctrl+Alt+Space`, configurable) to open the menu without the mouse.
+- **Global shortcut** (configurable; the default is `Ctrl+Alt+B` because `Ctrl+Alt+Space` was already taken on the target machine) to open the menu without the mouse.
 - Build the **action registry**. Each action exports `{ id, label, icon, run(), isAvailable() }`. Add 2–3 placeholder actions to prove the system works.
 - The window resizes or repositions to fit the open menu, and shrinks back when it closes.
 

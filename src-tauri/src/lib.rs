@@ -3,20 +3,31 @@ mod cursor;
 mod edge;
 mod hook;
 mod shape;
+mod shortcut;
 mod stage;
 mod system;
 
-use tauri::Manager;
+use tauri::{Manager, WindowEvent};
+
+/// Lets placeholder actions show that they ran, in the terminal running the app.
+#[tauri::command]
+fn action_log(message: String) {
+    println!("action: {message}");
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
+            action_log,
             stage::stage_init,
             stage::stage_press,
             stage::stage_done,
             stage::stage_hold,
-            stage::stage_summon,
+            shortcut::set_shortcut,
+            stage::stage_menu_shapes,
+            stage::stage_menu_close,
         ])
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
@@ -29,6 +40,12 @@ pub fn run() {
             hook::install(&window, move || {
                 handle.state::<stage::Stage>().displays_changed(&overlay);
             })?;
+            let handle = app.handle().clone();
+            window.on_window_event(move |event| {
+                if matches!(event, WindowEvent::Focused(false)) {
+                    handle.state::<stage::Stage>().focus_lost();
+                }
+            });
             Ok(())
         })
         .run(tauri::generate_context!())

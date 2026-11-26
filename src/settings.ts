@@ -34,7 +34,7 @@ export const defaultSettings: Settings = {
     absorbDelayMs: 3000,
     dragThreshold: 5,
   },
-  menu: { layout: "radial", shortcut: "Ctrl+Alt+Space" },
+  menu: { layout: "radial", shortcut: "Ctrl+Alt+B" },
   theme: "system",
 };
 

@@ -1,4 +1,13 @@
+import { hello } from "./hello";
+import { star } from "./star";
+import { time } from "./time";
 import type { Action } from "./types";
 
 /** The single central list of actions. Add, remove or reorder actions here only. */
-export const actions: Action[] = [];
+export const actions: Action[] = [hello, time, star];
+
+/** The actions that can be used right now. One that fails the check is left out. */
+export async function availableActions(all: Action[] = actions): Promise<Action[]> {
+  const checks = await Promise.all(all.map((action) => action.isAvailable().catch(() => false)));
+  return all.filter((_, index) => checks[index]);
+}
