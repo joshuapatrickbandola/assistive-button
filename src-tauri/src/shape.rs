@@ -1,43 +1,32 @@
-//! Window shape. Clipping the square window to an ellipse means the corners are
-//! not part of the window at all, so clicks there reach whatever is behind it.
+//! Which parts of the overlay window receive the mouse. Anything outside is not
+//! part of the window at all, so clicks there reach whatever is behind it.
 
 use tauri::WebviewWindow;
 
-use crate::geometry::{self, Rect};
+use crate::controller::Interaction;
 
-/// Clips the window to the circle that fills its current size. With `within`,
-/// anything outside that screen area is cut off too.
 #[cfg(windows)]
-pub fn apply(window: &WebviewWindow, within: Option<Rect>) -> tauri::Result<()> {
-    use windows::Win32::Graphics::Gdi::{
-        CombineRgn, CreateEllipticRgn, CreateRectRgn, DeleteObject, RGN_AND, SetWindowRgn,
-    };
+pub fn apply(window: &WebviewWindow, interaction: Interaction) -> tauri::Result<()> {
+    use windows::Win32::Graphics::Gdi::{CreateEllipticRgn, DeleteObject, SetWindowRgn};
 
-    let size = window.outer_size()?;
+    window.set_ignore_cursor_events(interaction == Interaction::PassThrough)?;
     let hwnd = window.hwnd()?;
-    let visible = match within {
-        Some(area) => {
-            let position = window.outer_position()?;
-            let bounds = Rect {
-                x: position.x,
-                y: position.y,
-                width: size.width as i32,
-                height: size.height as i32,
-            };
-            Some(geometry::visible_part(bounds, area))
-        }
-        None => None,
-    };
     // SAFETY: `hwnd` belongs to a live window. The system takes ownership of the
     // region when `SetWindowRgn` succeeds, so it is only deleted on failure.
+    // No region means the whole window.
     unsafe {
-        let region = CreateEllipticRgn(0, 0, size.width as i32 + 1, size.height as i32 + 1);
-        if let Some(part) = visible {
-            let clip = CreateRectRgn(part.x, part.y, part.x + part.width, part.y + part.height);
-            CombineRgn(Some(region), Some(region), Some(clip), RGN_AND);
-            let _ = DeleteObject(clip.into());
-        }
-        if SetWindowRgn(hwnd, Some(region), true) == 0 {
+        let region = match interaction {
+            Interaction::Ellipse { center, radius } => Some(CreateEllipticRgn(
+                center.0 - radius.0,
+                center.1 - radius.1,
+                center.0 + radius.0 + 1,
+                center.1 + radius.1 + 1,
+            )),
+            Interaction::PassThrough | Interaction::Capture => None,
+        };
+        if SetWindowRgn(hwnd, region, true) == 0
+            && let Some(region) = region
+        {
             let _ = DeleteObject(region.into());
         }
     }
@@ -45,6 +34,6 @@ pub fn apply(window: &WebviewWindow, within: Option<Rect>) -> tauri::Result<()> 
 }
 
 #[cfg(not(windows))]
-pub fn apply(_window: &WebviewWindow, _within: Option<Rect>) -> tauri::Result<()> {
-    Ok(())
+pub fn apply(window: &WebviewWindow, interaction: Interaction) -> tauri::Result<()> {
+    window.set_ignore_cursor_events(interaction == Interaction::PassThrough)
 }

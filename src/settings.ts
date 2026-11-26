@@ -1,17 +1,25 @@
-/** App settings. Persisted to a local JSON file from Phase 6; edit the defaults here for now. */
+/** App settings. A Settings window arrives in Phase 6; edit the defaults here for now. */
+
+/**
+ * `auto` enables an edge unless the taskbar is on it. `absorb-only` never shows
+ * a bump there, but the button can still stick to and be absorbed by that edge.
+ */
+export type EdgeMode = "auto" | "on" | "absorb-only" | "off";
+
 export interface Settings {
   button: {
     /** Diameter in logical pixels. */
     size: number;
-    /** Opacity when idle, 0 to 1. */
-    idleOpacity: number;
-    /** Gap from the screen edge after snapping, in logical pixels. */
-    edgeInset: number;
-    /** Pointer travel, in logical pixels, that turns a click into a drag. */
+    /** What each screen edge may do. */
+    edges: { left: EdgeMode; right: EdgeMode; top: EdgeMode; bottom: EdgeMode };
+    /** How long the cursor rests on an edge before the bump appears. */
+    hoverDelayMs: number;
+    /** How far to drag the bump, in logical pixels, to pull the button out. */
+    pullThreshold: number;
+    /** How long an untouched button stays out. */
+    absorbDelayMs: number;
+    /** Pointer travel that turns a click on the button into a drag. */
     dragThreshold: number;
-    /** Slide half off the edge when idle. */
-    autoTuck: boolean;
-    autoTuckDelayMs: number;
   };
   menu: { layout: "radial" | "grid"; shortcut: string };
   theme: "system" | "light" | "dark";
@@ -20,11 +28,11 @@ export interface Settings {
 export const defaultSettings: Settings = {
   button: {
     size: 48,
-    idleOpacity: 0.3,
-    edgeInset: 6,
+    edges: { left: "auto", right: "absorb-only", top: "auto", bottom: "auto" },
+    hoverDelayMs: 400,
+    pullThreshold: 40,
+    absorbDelayMs: 3000,
     dragThreshold: 5,
-    autoTuck: false,
-    autoTuckDelayMs: 3000,
   },
   menu: { layout: "radial", shortcut: "Ctrl+Alt+Space" },
   theme: "system",
