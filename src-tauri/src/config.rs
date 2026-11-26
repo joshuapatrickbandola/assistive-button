@@ -52,7 +52,7 @@ mod tests {
         assert_eq!(read(&path), None);
 
         let placement = Placement {
-            monitor: Some(r"\.DISPLAY2".into()),
+            monitor: Some(r"\\.\DISPLAY2".into()),
             edge: Edge::Bottom,
             ratio: 0.75,
         };
