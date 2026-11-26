@@ -90,8 +90,9 @@ I want a small floating circle that stays on my desktop, a bit like iPhone's Ass
 *Redesigned on 2026-11-26. This replaces the original always-visible floating button (tagged `v0.1.0`).*
 
 - **Idle:** nothing is visible, and nothing blocks clicks anywhere.
-- **Bump:** resting the cursor on a screen edge for about 200ms grows a black bump that follows the cursor. Not while a mouse button is held, within 40px of a corner, over a fullscreen app, on the taskbar edge (by default) or where monitors meet.
-- **Pull out:** dragging the bump past about 40px pinches it off into the button. Releasing early snaps it back. The button can be dropped anywhere.
+- **Bump:** resting the cursor on a screen edge for about 400ms grows a black bump that follows the cursor. The right edge never shows one. Not while a mouse button is held, within 40px of a corner, over a fullscreen app, on the taskbar edge (by default) or where monitors meet.
+- **Pull out:** dragging the bump past about 40px pinches it off into the button. Releasing early snaps it back.
+- **Stick:** when released, the button slides to the nearest edge (the right edge included) and rests flush against it. It never stays floating.
 - **Absorb:** after 3 untouched seconds it is absorbed into the nearest edge. The timer restarts while it is hovered, dragged, showing a menu, or showing a live state (recording, focus timer, muted mic).
 - **No saved position.** The app starts hidden. The global shortcut (Phase 2) pops the button out of the edge nearest the cursor and opens the menu.
 - **Design:** a plain solid black circle of about 48px. Later status rings draw on top of it.

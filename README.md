@@ -13,11 +13,11 @@ Status: Phase 1 (edge-bump button). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC
 
 ## Using the button
 
-1. Rest the cursor against a screen edge for a moment. A black bump grows out where the cursor is, and follows it along the edge.
+1. Rest the cursor against the left or top edge for a moment. A black bump grows out where the cursor is, and follows it along the edge.
 2. Press on the bump and drag away from the edge. Past about 40px it pinches off into a button. Let go sooner and it snaps back.
-3. Drag the button anywhere. Leave it alone for 3 seconds and the nearest edge absorbs it.
+3. Drag the button where you like. When you let go, it slides to the nearest edge and sticks there. Leave it alone for 3 seconds and that edge absorbs it.
 
-No bump appears while a mouse button is held, within 40px of a corner, while a fullscreen app is in front, on the taskbar edge (by default), or where two monitors meet. With Windows "Animation effects" turned off, simple fades replace the liquid motion.
+No bump appears while a mouse button is held, within 40px of a corner, while a fullscreen app is in front, on the right edge or the taskbar edge (by default), or where two monitors meet. The right edge still takes the button when it sticks or is absorbed. With Windows "Animation effects" turned off, simple fades replace the liquid motion.
 
 ## Run, build, configure
 
@@ -35,8 +35,8 @@ Configuration lives in `src/settings.ts` (defaults) for now; a Settings window a
 | `button` setting | Default | Meaning |
 |---|---|---|
 | `size` | 48 | Diameter in logical pixels |
-| `edges.left` / `right` / `top` / `bottom` | `"auto"` | `"auto"` (off if the taskbar is there), `"on"` or `"off"` |
-| `hoverDelayMs` | 200 | How long the cursor rests on an edge before the bump appears |
+| `edges.left` / `right` / `top` / `bottom` | `"auto"`, except `right`: `"absorb-only"` | `"auto"` (off if the taskbar is there), `"on"`, `"absorb-only"` (no bump, but the button can stick and be absorbed there) or `"off"` |
+| `hoverDelayMs` | 400 | How long the cursor rests on an edge before the bump appears |
 | `pullThreshold` | 40 | Drag distance that detaches the button |
 | `absorbDelayMs` | 3000 | How long an untouched button stays out |
 | `dragThreshold` | 5 | Pointer travel that turns a click on the button into a drag |
@@ -63,6 +63,8 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
 
 ### Phase 1 redesign: edge bump
 - Nothing is on screen while idle. Resting on an edge shows a bump, and dragging it out produces the button.
+- A released button sticks to the nearest edge.
+- The right edge shows no bump, and the bump appears after 400ms.
 - An untouched button is absorbed into the nearest edge.
 - Plain solid black design with liquid animations, and fades for reduced motion.
 - Removed: saved position, edge snapping, idle opacity and auto-tuck.
