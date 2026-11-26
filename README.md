@@ -1,8 +1,8 @@
 # Assistive Button
 
-A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, starting with screenshots. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
+A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots and screen recording. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 3 in progress (screenshots work; screen recording is next). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 3 (screen capture). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -40,6 +40,35 @@ The menu also closes when you choose an action, click the button again, drag it,
 Each one is saved as a PNG in `Pictures\AssistiveButton` and copied to the clipboard. A popup offers **Open** and **Show in folder**. To save somewhere else, set `capture.folder` in `src/settings.ts` to a full path.
 
 The button never appears in these captures. It is excluded only while the app is taking one, so screen sharing and other screenshot tools still see it. The mouse pointer is left out.
+
+## Screen recording
+
+- **Record screen** records the monitor the button is on. **Record region** lets you pick an area first, the same way as a region screenshot.
+- While recording, the button stays out with a red ring and the elapsed time, and the menu is unavailable. **Click the button, or press the shortcut, to stop.** You can still drag it.
+- Recordings are MP4 files (H.264 and AAC) in the same folder as screenshots. The mouse pointer is included; the button is not. A region's sides are rounded down to even numbers, and are at least 64px.
+- While it records, the button is also hidden from screen sharing and other capture tools.
+
+Settings are under `capture.recording` in `src/settings.ts`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `systemAudio` | true | Record what the computer is playing (the default output device) |
+| `microphone` | false | Record the default microphone, mixed into the same track. Windows must allow desktop apps to use it (Settings > Privacy & security > Microphone) |
+| `fps` | 30 | Frames per second, 5 to 60. 15 uses noticeably less CPU and makes smaller files |
+
+If an audio device cannot be opened, the video is still recorded and the popup says what is missing.
+
+**Stop the recording before quitting the app.** If the app is closed or crashes while recording, the file cannot be played.
+
+Cost while recording a 1920x1080 screen, measured on the development machine across all the app's processes:
+
+| | 30fps | 15fps |
+|---|---|---|
+| CPU, as a share of one core | 46–75% | 27–41% |
+| Private memory (about 165 MB before) | 435–465 MB | 400–415 MB |
+| File size, 39s of a mostly still screen | 37.5 MB | 19 MB |
+
+Afterwards memory settled at about 210 MB, and stayed there over four recordings.
 
 ## Adding an action
 
@@ -99,19 +128,22 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `src/actions/` one file per action, registered in `src/actions/index.ts`
   - `src/menu/` radial menu and its layout (tests in `tests/`)
   - `src/selector/`, `src/toast/` the region selector and the popup after a capture
+  - `src/recording/` the indicator drawn on the button
   - `src/settings.ts` settings module
 - `src-tauri/src/` Rust backend
   - `controller.rs` the button's behaviour, as a testable state machine
   - `edge.rs` edge, corner, taskbar and multi-monitor rules
   - `cursor.rs` mouse hook; `stage.rs` runs the controller and drives the window
   - `shape.rs` which parts of the window accept clicks
-  - `capture/` screenshots
+  - `capture/` screenshots and recording (`record.rs`, `audio.rs`, `mixer.rs`)
 
 ## Changelog
 
-### Phase 3: capture (in progress)
+### Phase 3: screen capture
 - Full-screen and region screenshots, saved, copied and announced in a popup.
-- They replace the placeholder actions.
+- Full-screen and region recording to MP4, with system audio and an optional microphone.
+- The button shows the recording and stops it, and never appears in captures.
+- These replace the placeholder actions.
 
 ### Phase 2: action menu
 - Radial menu on click or `Ctrl+Alt+B`, with tooltips, keyboard support and light and dark themes.

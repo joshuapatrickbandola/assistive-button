@@ -20,6 +20,7 @@ Tauri v2 fits everything in the plan on Windows. Tauri provides transparent, fra
 - Windows delivers screen frames only when something changes. Frames must be sent to the encoder at a steady rate, or the picture runs ahead of the sound.
 - Loopback audio delivers nothing during silence, and the encoder times audio by counting samples, so gaps must be filled with silence.
 - With both fixes, sound and picture stayed within about 30ms over 16 seconds. The test recorder used about 63% of one core and up to 496 MB at 1080p.
+- In the app, audio is placed by WASAPI's packet timestamps. In tests it trailed the picture by 12 to 82ms, apart from one reading of 129ms on the first sound a test played, with no drift.
 
 ## Media and Spotify (Phase 4)
 - Windows Global System Media Transport Controls (GSMTC), via the `windows` crate (`Windows.Media.Control`). Works with Spotify and any player, no login, no Premium. It gives title, artist, album art, play/pause/next/previous, and change events (no polling).
