@@ -1,8 +1,8 @@
 # Assistive Button
 
-A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions (placeholders for now). Built with Tauri v2 (Rust) and plain TypeScript + Vite.
+A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, starting with screenshots. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 2 (action menu). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 3 in progress (screenshots work; screen recording is next). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -31,6 +31,15 @@ Click the button, or press `Ctrl+Alt+B` anywhere. If the button is hidden, the s
 | `Esc` | Close the menu |
 
 The menu also closes when you choose an action, click the button again, drag it, click elsewhere or switch apps. The button stays out while the menu is open. The app takes keyboard focus only while the menu is open, and gives it back when you close it from the keyboard or the menu. The menu follows the system's light or dark theme.
+
+## Screenshots
+
+- **Screenshot screen** captures the monitor the button is on.
+- **Screenshot region** freezes and dims that monitor. Drag a box, or press `Esc` (or right-click, or switch apps) to cancel.
+
+Each one is saved as a PNG in `Pictures\AssistiveButton` and copied to the clipboard. A popup offers **Open** and **Show in folder**. To save somewhere else, set `capture.folder` in `src/settings.ts` to a full path.
+
+The button never appears in these captures. It is excluded only while the app is taking one, so screen sharing and other screenshot tools still see it. The mouse pointer is left out.
 
 ## Adding an action
 
@@ -89,14 +98,20 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `src/liquid/` WebGL renderer, springs and animation of each scene
   - `src/actions/` one file per action, registered in `src/actions/index.ts`
   - `src/menu/` radial menu and its layout (tests in `tests/`)
+  - `src/selector/`, `src/toast/` the region selector and the popup after a capture
   - `src/settings.ts` settings module
 - `src-tauri/src/` Rust backend
   - `controller.rs` the button's behaviour, as a testable state machine
   - `edge.rs` edge, corner, taskbar and multi-monitor rules
   - `cursor.rs` mouse hook; `stage.rs` runs the controller and drives the window
   - `shape.rs` which parts of the window accept clicks
+  - `capture/` screenshots
 
 ## Changelog
+
+### Phase 3: capture (in progress)
+- Full-screen and region screenshots, saved, copied and announced in a popup.
+- They replace the placeholder actions.
 
 ### Phase 2: action menu
 - Radial menu on click or `Ctrl+Alt+B`, with tooltips, keyboard support and light and dark themes.

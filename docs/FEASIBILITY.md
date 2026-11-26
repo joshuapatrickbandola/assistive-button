@@ -13,6 +13,14 @@ Tauri v2 fits everything in the plan on Windows. Tauri provides transparent, fra
 - Native: Windows Graphics Capture (`windows` crate) for screenshots and frames, encoded to MP4 either with Media Foundation or an `ffmpeg` sidecar (a large binary, so I will ask before adding it). System audio via WASAPI loopback, mic via WASAPI capture.
 - Permissions: none at the OS level on Windows 11 for screen capture. The mic needs Settings > Privacy > Microphone to allow desktop apps.
 
+### Findings while building Phase 3
+- Capture is built in (no Snipping Tool or ffmpeg): `windows-capture` for frames and MP4, `wasapi` for audio.
+- `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` hides the transparent overlay from both Windows Graphics Capture and GDI.
+- For recording: the library encodes HEVC by default, which not every PC can play, so H.264 must be requested.
+- Windows delivers screen frames only when something changes. Frames must be sent to the encoder at a steady rate, or the picture runs ahead of the sound.
+- Loopback audio delivers nothing during silence, and the encoder times audio by counting samples, so gaps must be filled with silence.
+- With both fixes, sound and picture stayed within about 30ms over 16 seconds. The test recorder used about 63% of one core and up to 496 MB at 1080p.
+
 ## Media and Spotify (Phase 4)
 - Windows Global System Media Transport Controls (GSMTC), via the `windows` crate (`Windows.Media.Control`). Works with Spotify and any player, no login, no Premium. It gives title, artist, album art, play/pause/next/previous, and change events (no polling).
 - System volume through the Core Audio API (`IAudioEndpointVolume`).
