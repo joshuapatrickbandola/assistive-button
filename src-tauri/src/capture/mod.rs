@@ -3,6 +3,7 @@
 //! frozen frame. The result is saved, copied and announced in a toast.
 
 mod grab;
+mod mixer;
 mod picture;
 mod platform;
 mod popup;
