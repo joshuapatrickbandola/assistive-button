@@ -46,7 +46,8 @@ mod tests {
 
     #[test]
     fn placement_survives_a_round_trip_and_bad_files_are_ignored() {
-        let directory = std::env::temp_dir().join(format!("assistive-button-{}", std::process::id()));
+        let directory =
+            std::env::temp_dir().join(format!("assistive-button-{}", std::process::id()));
         let path = directory.join(PLACEMENT_FILE);
         assert_eq!(read(&path), None);
 

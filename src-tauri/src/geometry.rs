@@ -93,10 +93,20 @@ pub fn ease_out_cubic(t: f64) -> f64 {
 mod tests {
     use super::*;
 
-    const AREA: Rect = Rect { x: 0, y: 0, width: 1920, height: 1032 };
+    const AREA: Rect = Rect {
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1032,
+    };
 
     fn window(x: i32, y: i32) -> Rect {
-        Rect { x, y, width: 48, height: 48 }
+        Rect {
+            x,
+            y,
+            width: 48,
+            height: 48,
+        }
     }
 
     #[test]
@@ -116,10 +126,20 @@ mod tests {
 
     #[test]
     fn ratio_round_trips_on_a_monitor_with_negative_origin() {
-        let left_monitor = Rect { x: -2560, y: -200, width: 2560, height: 1400 };
+        let left_monitor = Rect {
+            x: -2560,
+            y: -200,
+            width: 2560,
+            height: 1400,
+        };
         let (x, y) = docked((72, 72), left_monitor, Edge::Top, 0.25, 9);
         let ratio = ratio_along(
-            Rect { x, y, width: 72, height: 72 },
+            Rect {
+                x,
+                y,
+                width: 72,
+                height: 72,
+            },
             left_monitor,
             Edge::Top,
             9,
@@ -135,7 +155,12 @@ mod tests {
 
     #[test]
     fn finds_the_containing_or_closest_monitor() {
-        let second = Rect { x: 1920, y: 0, width: 1280, height: 720 };
+        let second = Rect {
+            x: 1920,
+            y: 0,
+            width: 1280,
+            height: 720,
+        };
         assert_eq!(closest_area(&[AREA, second], (2000, 100)), Some(1));
         assert_eq!(closest_area(&[AREA, second], (2500, 900)), Some(1));
         assert_eq!(closest_area(&[AREA, second], (-500, 100)), Some(0));
