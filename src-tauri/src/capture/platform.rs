@@ -74,6 +74,19 @@ pub fn local_time() -> [u16; 6] {
     ]
 }
 
+/// The performance counter in 100ns units, the clock WASAPI stamps audio with.
+#[cfg(windows)]
+pub fn performance_ticks() -> i64 {
+    use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+    let (mut count, mut frequency) = (0i64, 0i64);
+    // SAFETY: both write to live locals, and cannot fail on supported Windows.
+    unsafe {
+        let _ = QueryPerformanceCounter(&mut count);
+        let _ = QueryPerformanceFrequency(&mut frequency);
+    }
+    (i128::from(count) * 10_000_000 / i128::from(frequency.max(1))) as i64
+}
+
 /// Selects the file in a new Explorer window.
 #[cfg(windows)]
 pub fn show_in_folder(path: &std::path::Path) -> std::io::Result<()> {

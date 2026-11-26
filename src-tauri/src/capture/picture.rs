@@ -56,32 +56,36 @@ impl Picture {
         writer.finish().map_err(io::Error::other)
     }
 
-    /// Saves as `<stem>.png` in `folder`, creating the folder if needed. If that
-    /// name is taken, a number is added.
+    /// Saves as `<stem>.png` in `folder`; see [`new_file`].
     pub fn save(&self, folder: &Path, stem: &str) -> io::Result<PathBuf> {
-        fs::create_dir_all(folder)?;
-        for number in 1..1000 {
-            let name = if number == 1 {
-                format!("{stem}.png")
-            } else {
-                format!("{stem} ({number}).png")
-            };
-            let path = folder.join(name);
-            match File::create_new(&path) {
-                Ok(file) => {
-                    if let Err(error) = self.write_png(file) {
-                        // Do not leave a broken file behind.
-                        let _ = fs::remove_file(&path);
-                        return Err(error);
-                    }
-                    return Ok(path);
-                }
-                Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error),
-            }
+        let (path, file) = new_file(folder, stem, "png")?;
+        if let Err(error) = self.write_png(file) {
+            // Do not leave a broken file behind.
+            let _ = fs::remove_file(&path);
+            return Err(error);
         }
-        Err(io::Error::from(ErrorKind::AlreadyExists))
+        Ok(path)
     }
+}
+
+/// Creates `<stem>.<extension>` in `folder`, creating the folder if needed. If
+/// that name is taken a number is added; nothing is ever overwritten.
+pub fn new_file(folder: &Path, stem: &str, extension: &str) -> io::Result<(PathBuf, File)> {
+    fs::create_dir_all(folder)?;
+    for number in 1..1000 {
+        let name = if number == 1 {
+            format!("{stem}.{extension}")
+        } else {
+            format!("{stem} ({number}).{extension}")
+        };
+        let path = folder.join(name);
+        match File::create_new(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::from(ErrorKind::AlreadyExists))
 }
 
 /// A file name without its extension, such as `Screenshot 2026-11-26 14-05-09`.

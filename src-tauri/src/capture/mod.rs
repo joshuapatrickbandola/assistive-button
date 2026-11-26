@@ -1,15 +1,19 @@
 //! Screen capture. A screenshot grabs one frame of the button's monitor with
 //! this app's windows left out. For a region, the user then picks it on that
-//! frozen frame. The result is saved, copied and announced in a toast.
+//! frozen frame. The result is saved, copied and announced in a toast. While
+//! the screen is recorded, the button is left out of the video and shows it.
 
+mod audio;
 mod grab;
 mod mixer;
 mod picture;
 mod platform;
 mod popup;
+mod record;
 
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -57,6 +61,8 @@ struct Inner {
     toast: Toast,
     /// The only file the toast can open: the UI never passes paths in.
     last_saved: Option<PathBuf>,
+    /// Set to end the running recording.
+    stop_recording: Option<Arc<AtomicBool>>,
 }
 
 #[derive(Default)]
@@ -212,21 +218,8 @@ fn cancel_if_left(app: &AppHandle) {
 /// Runs off the UI thread: creating windows from it would deadlock.
 #[tauri::command]
 pub async fn capture_screenshot(app: AppHandle, mode: Mode, folder: String) -> Result<(), String> {
-    {
-        let captures = app.state::<Captures>();
-        let mut inner = captures.lock();
-        if inner.busy {
-            return Ok(());
-        }
-        inner.busy = true;
-    }
-    let point = app.state::<Stage>().button_center().or_else(|| {
-        let cursor = app.cursor_position().ok()?;
-        Some((cursor.x as i32, cursor.y as i32))
-    });
-    let Some((handle, monitor)) = platform::monitor_at(point.unwrap_or((0, 0))) else {
-        app.state::<Captures>().lock().busy = false;
-        return Err("no monitor to capture".into());
+    let Some((handle, monitor)) = claim_monitor(&app)? else {
+        return Ok(());
     };
     let previous_focus = system::foreground_window();
     let result = target_folder(&app, &folder)
@@ -308,7 +301,145 @@ pub async fn selector_done(app: AppHandle, selection: Option<Selection>) {
 }
 
 /// Ends the screen recording, if one is running.
-pub fn stop_recording(_app: &AppHandle) {}
+pub fn stop_recording(app: &AppHandle) {
+    if let Some(stop) = &app.state::<Captures>().lock().stop_recording {
+        stop.store(true, Ordering::Relaxed);
+    }
+}
+
+fn set_excluded(app: &AppHandle, hidden: bool) {
+    if let Some(overlay) = app.get_webview_window("main") {
+        let _ = platform::exclude_from_capture(&overlay, hidden);
+    }
+}
+
+/// Records in the background until stopped. The app stays busy until then.
+fn start_recording(app: AppHandle, job: record::Job, monitor: Rect) {
+    let stop = Arc::new(AtomicBool::new(false));
+    app.state::<Captures>().lock().stop_recording = Some(stop.clone());
+    popup::close_all(&app, popup::TOAST);
+    // The button shows the recording on screen, but is never part of it.
+    set_excluded(&app, true);
+    thread::spawn(move || {
+        let path = job.path.clone();
+        let handle = app.clone();
+        let result = record::run(job, &stop, move || {
+            handle.state::<Stage>().set_recording(true);
+        });
+        app.state::<Stage>().set_recording(false);
+        set_excluded(&app, false);
+        {
+            let captures = app.state::<Captures>();
+            let mut inner = captures.lock();
+            inner.stop_recording = None;
+            inner.busy = false;
+        }
+        match result {
+            Ok(summary) => announce_recording(&app, monitor, path, summary),
+            Err(error) => {
+                record::remove_if_empty(&path);
+                report_failure(&app, monitor, error);
+            }
+        }
+    });
+}
+
+fn announce_recording(app: &AppHandle, monitor: Rect, path: PathBuf, summary: record::Summary) {
+    let seconds = summary.duration.as_secs();
+    let title = if summary.missing_audio.is_empty() {
+        format!("Recording saved ({}:{:02})", seconds / 60, seconds % 60)
+    } else {
+        format!("Saved without {}", summary.missing_audio.join(" and "))
+    };
+    let detail = path
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    app.state::<Captures>().lock().last_saved = Some(path);
+    show_toast(
+        app,
+        monitor,
+        Toast {
+            title,
+            detail,
+            has_file: true,
+        },
+    );
+}
+
+/// Reserves the file and describes the recording of `area` of a monitor.
+fn recording_job(
+    handle: isize,
+    monitor: Rect,
+    area: Rect,
+    folder: &std::path::Path,
+    options: record::Options,
+) -> Result<record::Job, String> {
+    let area = record::video_area(area, monitor.width as u32, monitor.height as u32)
+        .ok_or("that area is too small to record")?;
+    let stem = picture::file_stem("Recording", platform::local_time());
+    let (path, _) = picture::new_file(folder, &stem, "mp4").map_err(|error| error.to_string())?;
+    Ok(record::Job {
+        monitor: handle,
+        area,
+        options,
+        path,
+    })
+}
+
+/// Starts recording the button's monitor.
+#[tauri::command]
+pub async fn record_start(
+    app: AppHandle,
+    folder: String,
+    options: record::Options,
+) -> Result<(), String> {
+    let Some((handle, monitor)) = claim_monitor(&app)? else {
+        return Ok(());
+    };
+    let whole = Rect {
+        x: 0,
+        y: 0,
+        width: monitor.width,
+        height: monitor.height,
+    };
+    let job = target_folder(&app, &folder)
+        .and_then(|folder| recording_job(handle, monitor, whole, &folder, options));
+    match job {
+        Ok(job) => {
+            start_recording(app, job, monitor);
+            Ok(())
+        }
+        Err(error) => {
+            app.state::<Captures>().lock().busy = false;
+            report_failure(&app, monitor, error.clone());
+            Err(error)
+        }
+    }
+}
+
+/// Marks the app busy and finds the button's monitor. `None` if a capture or
+/// recording is already under way.
+fn claim_monitor(app: &AppHandle) -> Result<Option<(isize, Rect)>, String> {
+    {
+        let captures = app.state::<Captures>();
+        let mut inner = captures.lock();
+        if inner.busy {
+            return Ok(None);
+        }
+        inner.busy = true;
+    }
+    let point = app.state::<Stage>().button_center().or_else(|| {
+        let cursor = app.cursor_position().ok()?;
+        Some((cursor.x as i32, cursor.y as i32))
+    });
+    match platform::monitor_at(point.unwrap_or((0, 0))) {
+        Some(found) => Ok(Some(found)),
+        None => {
+            app.state::<Captures>().lock().busy = false;
+            Err("no monitor to capture".into())
+        }
+    }
+}
 
 #[tauri::command]
 pub fn toast_content(captures: State<'_, Captures>) -> Toast {

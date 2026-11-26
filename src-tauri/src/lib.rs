@@ -23,6 +23,7 @@ pub fn run() {
             stage::stage_menu_shapes,
             stage::stage_menu_close,
             capture::capture_screenshot,
+            capture::record_start,
             capture::selector_image,
             capture::selector_done,
             capture::popup_ready,
