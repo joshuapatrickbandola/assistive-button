@@ -1,4 +1,5 @@
 mod button;
+mod controller;
 mod cursor;
 mod edge;
 mod hook;
