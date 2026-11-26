@@ -1,4 +1,5 @@
-//! The button's behaviour as a state machine: hidden, bump, pull, out, absorb.
+//! The button's behaviour as a state machine: hidden, bump, pull, out, stuck to
+//! an edge, absorb.
 //!
 //! It takes events and a clock and returns [`Effect`]s to carry out, so every
 //! rule is testable without a window. Positions are physical screen pixels;
@@ -20,7 +21,8 @@ pub const BUMP_HALF_WIDTH: f64 = 42.0;
 pub const BUMP_DEPTH: f64 = 24.0;
 /// Room around the button so the pop-out wobble is not clipped (logical px).
 const BUTTON_MARGIN: f64 = 3.0;
-const GLIDE: Duration = Duration::from_millis(260);
+/// How long a released button takes to reach its edge.
+const SNAP: Duration = Duration::from_millis(200);
 const FRAME: Duration = Duration::from_millis(15);
 /// How long to wait for the renderer before carrying on without it.
 const SCENE_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -151,17 +153,16 @@ enum State {
         until: Instant,
         pressed: bool,
     },
+    /// Being dragged while `press` is set; otherwise resting against an edge.
     Out {
         center: Point,
         press: Option<Press>,
     },
-    /// Drifting towards an edge before being absorbed.
-    Gliding {
+    /// Sliding to the nearest edge after being let go.
+    Snapping {
         from: Point,
         to: Point,
         center: Point,
-        monitor: usize,
-        edge: Edge,
         started: Instant,
         next: Instant,
     },
@@ -229,7 +230,7 @@ impl Controller {
     pub fn deadline(&self) -> Option<Instant> {
         let state = match self.state {
             State::Detaching { until, .. } | State::Leaving { until, .. } => Some(until),
-            State::Gliding { next, .. } => Some(next),
+            State::Snapping { next, .. } => Some(next),
             State::Out { .. } => self.absorb_at,
             _ => None,
         };
@@ -257,9 +258,9 @@ impl Controller {
                 center,
                 pressed,
                 ..
-            } if until <= now => self.free(center, pressed, &mut effects),
+            } if until <= now => self.free(center, pressed, now, &mut effects),
             State::Leaving { until, .. } if until <= now => self.hide(&mut effects),
-            State::Gliding { next, .. } if next <= now => self.glide(now, &mut effects),
+            State::Snapping { next, .. } if next <= now => self.advance_snap(now, &mut effects),
             State::Out { center, .. } if self.absorb_at.is_some_and(|at| at <= now) => {
                 self.start_absorb(center, now, &mut effects);
             }
@@ -280,7 +281,7 @@ impl Controller {
                 pressed: true,
                 anchor,
                 ..
-            } => self.stretch(anchor, &mut effects),
+            } => self.stretch(anchor, now, &mut effects),
             State::Out {
                 ref mut center,
                 press: Some(ref mut press),
@@ -298,14 +299,6 @@ impl Controller {
                     let center = *center;
                     self.place_free(center, &mut effects);
                 }
-            }
-            // Reaching for the drifting button rescues it.
-            State::Gliding { center, .. } if self.is_over_button(center) => {
-                self.state = State::Out {
-                    center,
-                    press: None,
-                };
-                self.show_button_region(center, &mut effects);
             }
             _ => {}
         }
@@ -341,16 +334,13 @@ impl Controller {
         }
         match self.state {
             State::Pulling { .. } => self.retract(now, &mut effects),
-            State::Detaching { center, .. } => self.free(center, false, &mut effects),
+            State::Detaching { center, .. } => self.free(center, false, now, &mut effects),
             State::Out {
                 center,
                 press: Some(press),
             } => {
-                self.state = State::Out {
-                    center,
-                    press: None,
-                };
-                self.show_button_region(center, &mut effects);
+                // A click also snaps, in case it interrupted an earlier snap.
+                self.snap(center, now, &mut effects);
                 if !press.moved {
                     effects.push(Effect::Scene(Scene::Click));
                 }
@@ -377,7 +367,7 @@ impl Controller {
                     self.pull(hit, anchor, now, &mut effects);
                 }
             }
-            State::Out { center, .. } | State::Gliding { center, .. } => {
+            State::Out { center, .. } | State::Snapping { center, .. } => {
                 if self.button_down {
                     self.state = State::Out {
                         center,
@@ -389,11 +379,7 @@ impl Controller {
                     };
                     effects.push(Effect::Interaction(Interaction::Capture));
                 } else {
-                    self.state = State::Out {
-                        center,
-                        press: None,
-                    };
-                    self.show_button_region(center, &mut effects);
+                    self.snap(center, now, &mut effects);
                     effects.push(Effect::Scene(Scene::Click));
                 }
             }
@@ -412,7 +398,7 @@ impl Controller {
                 center,
                 pressed,
                 ..
-            } if id == done => self.free(center, pressed, &mut effects),
+            } if id == done => self.free(center, pressed, now, &mut effects),
             State::Leaving { id, .. } if id == done => self.hide(&mut effects),
             _ => {}
         }
@@ -422,21 +408,13 @@ impl Controller {
 
     /// Keeps the button out while `active`, for example during a recording.
     pub fn set_hold(&mut self, reason: &str, active: bool, now: Instant) -> Vec<Effect> {
-        let mut effects = Vec::new();
         if active {
             self.holds.insert(reason.to_owned());
-            if let State::Gliding { center, .. } = self.state {
-                self.state = State::Out {
-                    center,
-                    press: None,
-                };
-                self.show_button_region(center, &mut effects);
-            }
         } else {
             self.holds.remove(reason);
         }
         self.update_absorb_timer(now);
-        effects
+        Vec::new()
     }
 
     /// Pops the button out of the edge nearest the cursor, for the global shortcut.
@@ -454,7 +432,7 @@ impl Controller {
         let (start, end) = edge.span(monitor.bounds, monitor.px(CORNER));
         let along = edge.along(cursor).clamp(start, end);
         let anchor = edge.point(monitor.bounds, along, 0);
-        let center = edge.point(monitor.bounds, along, self.resting_depth(index));
+        let center = edge.point(monitor.bounds, along, self.pop_out_depth(index));
         self.arming = None;
         self.anchor_window(index, anchor, &mut effects);
         effects.push(Effect::Interaction(Interaction::PassThrough));
@@ -471,16 +449,12 @@ impl Controller {
         self.monitors = monitors;
         self.arming = None;
         match self.state {
-            // A button that is out moves onto a monitor that still exists.
-            State::Out { center, .. } => {
+            // A button that is out moves to an edge of a monitor that still exists.
+            State::Out { center, .. } | State::Snapping { center, .. } => {
                 if let Some(index) = edge::monitor_at(&self.monitors, center) {
                     let center = self.monitors[index].bounds.clamp(center);
-                    self.state = State::Out {
-                        center,
-                        press: None,
-                    };
                     self.place_free(center, &mut effects);
-                    self.show_button_region(center, &mut effects);
+                    self.snap(center, now, &mut effects);
                 }
             }
             State::Hidden => {}
@@ -680,7 +654,7 @@ impl Controller {
     }
 
     /// Follows the cursor while the neck is still snapping.
-    fn stretch(&mut self, anchor: Point, effects: &mut Vec<Effect>) {
+    fn stretch(&mut self, anchor: Point, now: Instant, effects: &mut Vec<Effect>) {
         let wanted = self.logical(anchor, self.cursor);
         let (dx, dy) = self.clamp_to_canvas(wanted);
         self.offset = (dx, dy);
@@ -691,28 +665,31 @@ impl Controller {
             effects.push(Effect::Scene(Scene::Free { dx, dy }));
         } else {
             // Dragged past what the window can show: let go of the edge now.
-            self.free(self.cursor, true, effects);
+            self.free(self.cursor, true, now, effects);
         }
     }
 
     /// The button is fully out. The drawing is frozen where it is on the canvas,
     /// and from here the window moves instead, so nothing jumps.
-    fn free(&mut self, center: Point, pressed: bool, effects: &mut Vec<Effect>) {
-        let press = pressed.then(|| Press {
-            start: self.cursor,
-            grab: (self.cursor.0 - center.0, self.cursor.1 - center.1),
-            moved: true,
-        });
-        self.state = State::Out { center, press };
+    fn free(&mut self, center: Point, pressed: bool, now: Instant, effects: &mut Vec<Effect>) {
         effects.push(Effect::Scene(Scene::Free {
             dx: self.offset.0,
             dy: self.offset.1,
         }));
         self.place_free(center, effects);
         if pressed {
+            let press = Press {
+                start: self.cursor,
+                grab: (self.cursor.0 - center.0, self.cursor.1 - center.1),
+                moved: true,
+            };
+            self.state = State::Out {
+                center,
+                press: Some(press),
+            };
             effects.push(Effect::Interaction(Interaction::Capture));
         } else {
-            self.show_button_region(center, effects);
+            self.snap(center, now, effects);
         }
     }
 
@@ -768,73 +745,81 @@ impl Controller {
         }
     }
 
-    /// Distance from the edge at which a button starts to merge, or comes to rest
-    /// after popping out.
-    fn resting_depth(&self, monitor: usize) -> i32 {
+    /// Distance from the edge at which a summoned button appears.
+    fn pop_out_depth(&self, monitor: usize) -> i32 {
         self.monitors[monitor].px(self.config.pull_threshold.max(self.config.size / 2.0 + 8.0))
     }
 
-    fn start_absorb(&mut self, center: Point, now: Instant, effects: &mut Vec<Effect>) {
-        self.absorb_at = None;
-        let Some((index, edge)) = edge::nearest_edge(&self.monitors, self.config.edges, center)
-        else {
-            // Every edge is disabled: leave without one.
-            self.hide(effects);
-            return;
-        };
+    /// Where a button released at `center` comes to rest: flush against the
+    /// nearest edge, and clear of the corners.
+    fn resting_place(&self, center: Point) -> Option<Point> {
+        let (index, edge) = edge::nearest_edge(&self.monitors, self.config.edges, center)?;
         let monitor = &self.monitors[index];
-        let (start, end) = edge.span(monitor.bounds, monitor.px(CORNER));
+        let radius = self.config.size / 2.0;
+        let (start, end) = edge.span(monitor.bounds, monitor.px(CORNER + radius));
         let along = edge.along(center).clamp(start, end);
-        let to = edge.point(monitor.bounds, along, self.resting_depth(index));
-        effects.push(Effect::Interaction(self.glide_interaction(center)));
-        if self.config.reduce_motion {
-            self.merge(index, edge, center, now, effects);
+        Some(edge.point(monitor.bounds, along, monitor.px(radius)))
+    }
+
+    /// Sends a released button to the nearest edge. With every edge disabled it
+    /// stays where it is.
+    fn snap(&mut self, center: Point, now: Instant, effects: &mut Vec<Effect>) {
+        let to = self.resting_place(center).unwrap_or(center);
+        if to == center || self.config.reduce_motion {
+            self.rest(to, effects);
         } else {
-            self.state = State::Gliding {
+            self.state = State::Snapping {
                 from: center,
                 to,
                 center,
-                monitor: index,
-                edge,
                 started: now,
                 next: now + FRAME,
             };
+            // The button can be caught again on the way.
+            self.show_button_region(center, effects);
         }
     }
 
-    /// While drifting, the button can still be caught.
-    fn glide_interaction(&self, center: Point) -> Interaction {
-        let mut effects = Vec::new();
-        self.show_button_region(center, &mut effects);
-        match effects.first() {
-            Some(Effect::Interaction(interaction)) => *interaction,
-            _ => Interaction::PassThrough,
-        }
+    fn rest(&mut self, center: Point, effects: &mut Vec<Effect>) {
+        self.state = State::Out {
+            center,
+            press: None,
+        };
+        self.place_free(center, effects);
+        self.show_button_region(center, effects);
     }
 
-    fn glide(&mut self, now: Instant, effects: &mut Vec<Effect>) {
-        let State::Gliding {
+    fn advance_snap(&mut self, now: Instant, effects: &mut Vec<Effect>) {
+        let State::Snapping {
             from,
             to,
             ref mut center,
-            monitor,
-            edge,
             started,
             ref mut next,
         } = self.state
         else {
             return;
         };
-        let t = (now.duration_since(started).as_secs_f64() / GLIDE.as_secs_f64()).min(1.0);
-        // Ease in and out: it drifts off gently and arrives gently.
-        let eased = t * t * (3.0 - 2.0 * t);
+        let t = (now.duration_since(started).as_secs_f64() / SNAP.as_secs_f64()).min(1.0);
+        // Ease out: quick to leave, gentle to arrive.
+        let eased = 1.0 - (1.0 - t).powi(3);
         let mix = |a: i32, b: i32| a + (f64::from(b - a) * eased).round() as i32;
         *center = (mix(from.0, to.0), mix(from.1, to.1));
         *next = now + FRAME;
         let center = *center;
-        self.place_free(center, effects);
         if t >= 1.0 {
-            self.merge(monitor, edge, center, now, effects);
+            self.rest(center, effects);
+        } else {
+            self.place_free(center, effects);
+        }
+    }
+
+    fn start_absorb(&mut self, center: Point, now: Instant, effects: &mut Vec<Effect>) {
+        self.absorb_at = None;
+        match edge::nearest_edge(&self.monitors, self.config.edges, center) {
+            Some((index, edge)) => self.merge(index, edge, center, now, effects),
+            // Every edge is disabled: leave without one.
+            None => self.hide(effects),
         }
     }
 
@@ -867,6 +852,7 @@ impl Controller {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::edge::EdgeMode;
     use crate::edge::tests::monitor;
 
     /// A controller on one 1920x1080 monitor, with a clock the test moves.
@@ -905,7 +891,8 @@ mod tests {
             assert!(effects.contains(&Effect::Show), "{effects:?}");
         }
 
-        /// Pulls the button out and releases it with its centre at (60, 500).
+        /// Pulls the button out and releases it at (60, 500), from where it
+        /// slides to rest against the left edge, centred on (24, 500).
         fn pull_out(&mut self) {
             self.bump();
             self.controller.button_down((5, 500), self.now);
@@ -914,14 +901,27 @@ mod tests {
             let id = scene_id(&effects);
             self.controller.scene_done(id, self.now);
             self.controller.button_up((60, 500), self.now);
+            self.wait(210);
+        }
+
+        /// Drags the resting button from `from` and lets go at `to`.
+        fn drag(&mut self, from: Point, to: Point) {
+            self.to(from);
+            self.controller.button_down(from, self.now);
+            self.controller.press(self.now);
+            self.to(to);
+            self.controller.button_up(to, self.now);
+        }
+
+        fn center(&self) -> Point {
+            match self.controller.state {
+                State::Out { center, .. } | State::Snapping { center, .. } => center,
+                ref other => panic!("the button is not out: {other:?}"),
+            }
         }
 
         fn is_hidden(&self) -> bool {
             matches!(self.controller.state, State::Hidden)
-        }
-
-        fn is_out(&self) -> bool {
-            matches!(self.controller.state, State::Out { .. })
         }
     }
 
@@ -1067,24 +1067,80 @@ mod tests {
             }]
         );
         sim.controller.button_up((900, 400), sim.now);
-        assert!(sim.is_out());
+        sim.wait(210);
+        assert_eq!(sim.center(), (900, 24));
     }
 
     #[test]
     fn click_and_drag_are_told_apart() {
         let mut sim = Sim::new();
         sim.pull_out();
-        sim.controller.button_down((62, 500), sim.now);
+        sim.controller.button_down((26, 500), sim.now);
         sim.controller.press(sim.now);
-        sim.to((65, 500));
-        let effects = sim.controller.button_up((65, 500), sim.now);
+        sim.to((29, 500));
+        let effects = sim.controller.button_up((29, 500), sim.now);
         assert!(scenes(&effects).contains(&Scene::Click));
+        assert_eq!(sim.center(), (24, 500));
 
-        sim.controller.button_down((62, 500), sim.now);
+        sim.controller.button_down((26, 500), sim.now);
         sim.controller.press(sim.now);
         sim.to((300, 500));
         let effects = sim.controller.button_up((300, 500), sim.now);
         assert!(!scenes(&effects).contains(&Scene::Click));
+    }
+
+    #[test]
+    fn a_dragged_button_sticks_to_the_nearest_edge() {
+        let mut sim = Sim::new();
+        sim.controller.config.edges.right = EdgeMode::AbsorbOnly;
+        sim.pull_out();
+        assert_eq!(sim.center(), (24, 500));
+        // (drop point, where it comes to rest)
+        let cases = [
+            ((900, 200), (900, 24)),
+            ((900, 900), (900, 1056)),
+            ((1700, 600), (1896, 600)),
+            // Near a corner it keeps clear of the corner zone.
+            ((1900, 5), (1855, 24)),
+        ];
+        for (drop, rest) in cases {
+            let from = sim.center();
+            sim.drag(from, drop);
+            sim.to((960, 540));
+            sim.wait(210);
+            assert_eq!(sim.center(), rest, "dropped at {drop:?}");
+        }
+    }
+
+    #[test]
+    fn the_slide_to_the_edge_is_gradual_and_can_be_caught() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.drag((24, 500), (400, 500));
+        sim.wait(60);
+        let midway = sim.center();
+        assert!(midway.0 > 24 && midway.0 < 400, "{midway:?}");
+        sim.to(midway);
+        sim.controller.button_down(midway, sim.now);
+        sim.controller.press(sim.now);
+        sim.wait(5000);
+        assert_eq!(sim.center(), midway, "a held button stays put");
+        sim.controller.button_up(midway, sim.now);
+        sim.wait(210);
+        assert_eq!(sim.center(), (24, 500));
+    }
+
+    #[test]
+    fn releasing_while_pinching_off_still_sticks() {
+        let mut sim = Sim::new();
+        sim.bump();
+        sim.controller.button_down((5, 500), sim.now);
+        sim.controller.press(sim.now);
+        sim.to((60, 500));
+        // Let go before the renderer has finished the detach.
+        sim.controller.button_up((60, 500), sim.now);
+        sim.wait(210);
+        assert_eq!(sim.center(), (24, 500));
     }
 
     #[test]
@@ -1093,7 +1149,7 @@ mod tests {
         sim.pull_out();
         sim.to((600, 600));
         assert!(sim.wait(2999).is_empty());
-        let effects = sim.wait(600);
+        let effects = sim.wait(1);
         let absorb = scenes(&effects)
             .into_iter()
             .find(|scene| matches!(scene, Scene::Absorb { .. }))
@@ -1104,7 +1160,7 @@ mod tests {
         else {
             unreachable!()
         };
-        assert_eq!((edge, distance), (Edge::Left, 40.0));
+        assert_eq!((edge, distance), (Edge::Left, 24.0));
         let effects = sim.controller.scene_done(id, sim.now);
         assert!(effects.contains(&Effect::Hide));
         assert_eq!(sim.controller.deadline(), None);
@@ -1114,11 +1170,11 @@ mod tests {
     fn hovering_pauses_and_resets_the_timer() {
         let mut sim = Sim::new();
         sim.pull_out();
-        // The cursor is still on the button after releasing it.
+        sim.to((24, 500));
         assert!(sim.wait(10_000).is_empty());
         sim.to((600, 600));
         sim.wait(2000);
-        sim.to((60, 500));
+        sim.to((24, 500));
         sim.wait(5000);
         sim.to((600, 600));
         assert!(sim.wait(2999).is_empty());
@@ -1141,34 +1197,12 @@ mod tests {
     }
 
     #[test]
-    fn reaching_for_a_drifting_button_rescues_it() {
-        let mut sim = Sim::new();
-        sim.pull_out();
-        sim.to((600, 500));
-        sim.controller.button_down((600, 500), sim.now);
-        sim.controller.button_up((600, 500), sim.now);
-        // Move the button far from the edge, so the drift takes a while.
-        sim.to((60, 500));
-        sim.controller.button_down((60, 500), sim.now);
-        sim.controller.press(sim.now);
-        sim.to((800, 500));
-        sim.controller.button_up((800, 500), sim.now);
-        sim.to((1500, 900));
-        sim.wait(3100);
-        let center = match sim.controller.state {
-            State::Gliding { center, .. } => center,
-            ref other => panic!("expected a drift, got {other:?}"),
-        };
-        sim.to(center);
-        assert!(sim.is_out());
-        assert!(sim.wait(10_000).is_empty());
-    }
-
-    #[test]
-    fn reduced_motion_skips_the_drift() {
+    fn reduced_motion_jumps_to_the_edge_and_still_absorbs() {
         let mut sim = Sim::new();
         sim.controller.config.reduce_motion = true;
         sim.pull_out();
+        sim.drag((24, 500), (300, 500));
+        assert_eq!(sim.center(), (24, 500));
         sim.to((600, 600));
         let effects = sim.wait(3000);
         assert!(
@@ -1193,12 +1227,7 @@ mod tests {
         let effects = sim.controller.summon(sim.now);
         let id = scene_id(&effects);
         sim.controller.scene_done(id, sim.now);
-        assert!(matches!(
-            sim.controller.state,
-            State::Out {
-                center: (1880, 500),
-                ..
-            }
-        ));
+        sim.wait(210);
+        assert_eq!(sim.center(), (1896, 500));
     }
 }
