@@ -1,4 +1,5 @@
 mod button;
+mod edge;
 mod hook;
 mod shape;
 
