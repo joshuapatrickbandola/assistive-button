@@ -11,15 +11,20 @@ async function main() {
   );
   window.addEventListener("contextmenu", (event) => event.preventDefault());
 
-  setupButton(element, () => {
-    // The action menu arrives in Phase 2. Until then, a pulse confirms the click.
-    element.animate(
-      [{ transform: "scale(1)" }, { transform: "scale(0.8)" }, { transform: "scale(1)" }],
-      { duration: 180, easing: "ease-out" },
-    );
+  const { autoTuck, autoTuckDelayMs } = settings.button;
+  const button = setupButton(element, {
+    autoTuckDelayMs: autoTuck ? autoTuckDelayMs : null,
+    onClick: () => {
+      // The action menu arrives in Phase 2. Until then, a pulse confirms the click.
+      element.animate(
+        [{ transform: "scale(1)" }, { transform: "scale(0.8)" }, { transform: "scale(1)" }],
+        { duration: 180, easing: "ease-out" },
+      );
+    },
   });
 
   await invoke("button_init", { config: settings.button });
+  button.scheduleTuck();
 }
 
 main();

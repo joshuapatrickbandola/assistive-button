@@ -15,6 +15,7 @@ pub fn run() {
             button::drag_start,
             button::drag_move,
             button::drag_end,
+            button::set_tucked,
         ])
         .setup(|app| {
             let window = app
@@ -30,7 +31,7 @@ pub fn run() {
             let target = window.clone();
             window.on_window_event(move |event| {
                 if matches!(event, WindowEvent::Resized(_)) {
-                    let _ = shape::apply_circle(&target);
+                    let _ = button::refresh_shape(&target);
                 }
             });
             Ok(())

@@ -1,4 +1,5 @@
-//! The floating button's behaviour: sizing, dragging, click detection and snapping.
+//! The floating button's behaviour: sizing, dragging, click detection,
+//! snapping and auto-tuck.
 
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
@@ -9,6 +10,7 @@ use tauri::{LogicalSize, Manager, Monitor, PhysicalPosition, State, WebviewWindo
 
 use crate::config;
 use crate::geometry::{self, Edge, Rect};
+use crate::shape;
 
 const SNAP_DURATION: Duration = Duration::from_millis(180);
 const FRAME: Duration = Duration::from_millis(15);
@@ -24,6 +26,8 @@ pub struct ButtonConfig {
     pub edge_inset: f64,
     /// Pointer travel, in logical pixels, that turns a click into a drag.
     pub drag_threshold: f64,
+    /// Slide half off the edge when idle.
+    pub auto_tuck: bool,
 }
 
 impl Default for ButtonConfig {
@@ -32,6 +36,7 @@ impl Default for ButtonConfig {
             size: 48.0,
             edge_inset: 6.0,
             drag_threshold: 5.0,
+            auto_tuck: false,
         }
     }
 }
@@ -72,6 +77,10 @@ struct Inner {
     animation: u64,
     /// Bumped by every display change, so only the last of a burst acts.
     display_change: u64,
+    tucked: bool,
+    /// Screen area the window is clipped to, so a tucked half stays hidden
+    /// rather than showing over the taskbar or a neighbouring monitor.
+    clip: Option<Rect>,
 }
 
 #[derive(Default)]
@@ -87,6 +96,12 @@ impl Button {
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+/// Reapplies the window's shape. Call after it resizes or moves while clipped.
+pub fn refresh_shape(window: &WebviewWindow) -> tauri::Result<()> {
+    let clip = window.state::<Button>().lock().clip;
+    shape::apply(window, clip)
 }
 
 fn message(error: tauri::Error) -> String {
@@ -160,6 +175,7 @@ fn animate_to(window: WebviewWindow, target: (i32, i32)) -> tauri::Result<()> {
             let queued = window.run_on_main_thread(move || {
                 if frame.state::<Button>().lock().animation == generation {
                     let _ = frame.set_position(position);
+                    let _ = refresh_shape(&frame);
                 }
             });
             let cancelled = window.state::<Button>().lock().animation != generation;
@@ -189,6 +205,7 @@ fn snap(window: &WebviewWindow) -> tauri::Result<()> {
             edge,
             ratio: geometry::ratio_along(bounds, area, edge, inset),
         };
+        inner.tucked = false;
         let target = docked_position(inner.config, &inner.placement, &monitor);
         (target, inner.placement.clone())
     };
@@ -199,6 +216,20 @@ fn snap(window: &WebviewWindow) -> tauri::Result<()> {
     animate_to(window.clone(), target)
 }
 
+/// The saved monitor, or the primary one if it is not connected.
+fn placement_monitor(
+    window: &WebviewWindow,
+    placement: &Placement,
+) -> tauri::Result<Option<Monitor>> {
+    let saved = window.available_monitors()?.into_iter().find(|monitor| {
+        placement.monitor.is_some() && monitor.name() == placement.monitor.as_ref()
+    });
+    match saved {
+        Some(monitor) => Ok(Some(monitor)),
+        None => window.primary_monitor(),
+    }
+}
+
 /// Moves the button straight to its saved placement. Falls back to the primary
 /// monitor if the saved one is not connected, without forgetting it.
 fn place(window: &WebviewWindow) -> tauri::Result<()> {
@@ -206,15 +237,11 @@ fn place(window: &WebviewWindow) -> tauri::Result<()> {
         let button = window.state::<Button>();
         let mut inner = button.lock();
         inner.animation += 1;
+        inner.tucked = false;
+        inner.clip = None;
         (inner.config, inner.placement.clone())
     };
-    let saved = window.available_monitors()?.into_iter().find(|monitor| {
-        placement.monitor.is_some() && monitor.name() == placement.monitor.as_ref()
-    });
-    let monitor = match saved {
-        Some(monitor) => Some(monitor),
-        None => window.primary_monitor()?,
-    };
+    let monitor = placement_monitor(window, &placement)?;
     window.set_size(LogicalSize::new(config.size, config.size))?;
     if let Some(monitor) = monitor {
         let (x, y) = docked_position(config, &placement, &monitor);
@@ -222,7 +249,7 @@ fn place(window: &WebviewWindow) -> tauri::Result<()> {
         // Arriving on a monitor with another scale can resize the window.
         window.set_size(LogicalSize::new(config.size, config.size))?;
     }
-    Ok(())
+    refresh_shape(window)
 }
 
 /// Moves the window so the cursor stays at the point where it grabbed it.
@@ -286,6 +313,8 @@ pub fn drag_start(
     let scale = window.scale_factor().map_err(message)?;
     let mut inner = button.lock();
     inner.animation += 1;
+    inner.tucked = false;
+    inner.clip = None;
     inner.drag = Some(Drag {
         start: (
             f64::from(origin.x) + grab_x * scale,
@@ -294,7 +323,8 @@ pub fn drag_start(
         grab: (grab_x, grab_y),
         moved: false,
     });
-    Ok(())
+    drop(inner);
+    refresh_shape(&window).map_err(message)
 }
 
 /// Follows the cursor. Returns true once the movement counts as a drag.
@@ -335,4 +365,53 @@ pub fn drag_end(window: WebviewWindow, button: State<'_, Button>) -> Result<bool
     // A click also snaps, in case the press interrupted an earlier snap.
     snap(&window).map_err(message)?;
     Ok(!drag.moved)
+}
+
+/// Slides the button half off its edge, or back. Does nothing if tucking is off,
+/// a drag is in progress, or the cursor is still over the button.
+#[tauri::command]
+pub fn set_tucked(
+    window: WebviewWindow,
+    button: State<'_, Button>,
+    tucked: bool,
+) -> Result<(), String> {
+    let (config, placement) = {
+        let inner = button.lock();
+        let unchanged = inner.tucked == tucked;
+        if unchanged || inner.drag.is_some() || (tucked && !inner.config.auto_tuck) {
+            return Ok(());
+        }
+        (inner.config, inner.placement.clone())
+    };
+    if tucked {
+        let cursor = window.cursor_position().map_err(message)?;
+        let area = bounds(&window).map_err(message)?;
+        let (x, y) = (cursor.x as i32, cursor.y as i32);
+        if (area.x..area.x + area.width).contains(&x) && (area.y..area.y + area.height).contains(&y)
+        {
+            return Ok(());
+        }
+    }
+    let Some(monitor) = placement_monitor(&window, &placement).map_err(message)? else {
+        return Ok(());
+    };
+    let target = if tucked {
+        let size = physical(config.size, &monitor);
+        geometry::tucked(
+            (size, size),
+            work_area(&monitor),
+            placement.edge,
+            placement.ratio,
+            physical(config.edge_inset, &monitor),
+        )
+    } else {
+        docked_position(config, &placement, &monitor)
+    };
+    {
+        let mut inner = button.lock();
+        inner.tucked = tucked;
+        // Left in place while untucking; it has no effect once fully on screen.
+        inner.clip = Some(work_area(&monitor));
+    }
+    animate_to(window, target).map_err(message)
 }

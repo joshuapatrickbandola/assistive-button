@@ -85,6 +85,31 @@ pub fn docked(size: (i32, i32), area: Rect, edge: Edge, ratio: f64, inset: i32) 
     }
 }
 
+/// Like [`docked`], but with the window's centre on the edge, so half is outside.
+pub fn tucked(size: (i32, i32), area: Rect, edge: Edge, ratio: f64, inset: i32) -> (i32, i32) {
+    let (x, y) = docked(size, area, edge, ratio, inset);
+    match edge {
+        Edge::Left => (area.x - size.0 / 2, y),
+        Edge::Right => (area.x + area.width - size.0 / 2, y),
+        Edge::Top => (x, area.y - size.1 / 2),
+        Edge::Bottom => (x, area.y + area.height - size.1 / 2),
+    }
+}
+
+/// The part of `window` inside `area`, relative to the window's top-left corner.
+pub fn visible_part(window: Rect, area: Rect) -> Rect {
+    let left = (area.x - window.x).clamp(0, window.width);
+    let top = (area.y - window.y).clamp(0, window.height);
+    let right = (area.x + area.width - window.x).clamp(0, window.width);
+    let bottom = (area.y + area.height - window.y).clamp(0, window.height);
+    Rect {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    }
+}
+
 pub fn ease_out_cubic(t: f64) -> f64 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
 }
@@ -151,6 +176,25 @@ mod tests {
     fn clamps_windows_dragged_past_a_corner() {
         assert_eq!(ratio_along(window(-30, -30), AREA, Edge::Left, 6), 0.0);
         assert_eq!(ratio_along(window(0, 5000), AREA, Edge::Left, 6), 1.0);
+    }
+
+    #[test]
+    fn tucks_half_outside_each_edge_and_clips_that_half() {
+        for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+            let (x, y) = tucked((48, 48), AREA, edge, 0.5, 6);
+            let visible = visible_part(window(x, y), AREA);
+            assert_eq!(visible.width * visible.height, 48 * 24, "{edge:?}");
+        }
+        let docked_window = window(6, 6);
+        assert_eq!(
+            visible_part(docked_window, AREA),
+            Rect {
+                x: 0,
+                y: 0,
+                width: 48,
+                height: 48
+            }
+        );
     }
 
     #[test]
