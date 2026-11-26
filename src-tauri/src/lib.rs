@@ -8,10 +8,17 @@ mod system;
 
 use tauri::Manager;
 
+/// Lets placeholder actions show that they ran, in the terminal running the app.
+#[tauri::command]
+fn action_log(message: String) {
+    println!("action: {message}");
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            action_log,
             stage::stage_init,
             stage::stage_press,
             stage::stage_done,
