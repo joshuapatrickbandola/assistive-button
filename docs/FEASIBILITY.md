@@ -2,9 +2,10 @@
 
 Tauri v2 fits everything in the plan on Windows. Tauri provides transparent, frameless, always-on-top, skip-taskbar windows, plus official autostart, global-shortcut and tray plugins. The webview is WebView2, already installed.
 
-## Floating button (Phase 1)
-- Transparent, undecorated, always-on-top window sized to the circle. Click-through outside the circle comes from sizing the window to the circle when collapsed (and `set_ignore_cursor_events` if needed).
-- Monitor and DPI info comes from Tauri's monitor APIs; if a saved monitor is gone, fall back to the primary display. No special permissions.
+## Edge-bump button (Phase 1)
+- One transparent, non-focusable, always-on-top overlay window, hidden while idle. Its window region (or full click-through during animations) keeps it from blocking other apps.
+- The cursor is tracked with a `WH_MOUSE_LL` hook, so there is no polling and no window over the screen edges.
+- Shapes are drawn by a small WebGL shader. No special permissions.
 - Hiding the button from captures: `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` via the `windows` crate (Windows 10 2004+).
 
 ## Screen capture and recording (Phase 3)

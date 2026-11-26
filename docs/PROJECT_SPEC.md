@@ -85,21 +85,19 @@ I want a small floating circle that stays on my desktop, a bit like iPhone's Ass
 
 ---
 
-## Phase 1: The floating button
+## Phase 1: The edge-bump button
 
-The core interaction. No actions yet.
+*Redesigned on 2026-11-26. This replaces the original always-visible floating button (tagged `v0.1.0`).*
 
-- A **small circle** (about 48px, configurable) in a frameless, transparent, always-on-top window that doesn't appear in the taskbar or dock.
-- **Idle state:** about 30% opacity (configurable), with a minimal icon or dot in the center and no shadow or animation. It must feel non-distracting.
-- **Hover state:** fades smoothly to full opacity (about 150ms).
-- **Dragging:** I can drag it anywhere. When I release it, it **snaps to the nearest screen edge** (left, right, top or bottom) with a short ease animation, and stays a few pixels inset from the edge.
-- **Click vs. drag:** a small movement threshold (about 5px) separates a click from a drag, so dragging never opens the menu.
-- **Remember position:** save the edge and offset, and restore them on next launch.
-- **Multi-monitor and DPI:** it snaps to the edges of whichever monitor it's on, handles different scaling factors, and recovers gracefully if a monitor is disconnected (it moves back to the primary display).
-- **Click-through outside the circle:** the window must not block clicks on whatever is behind it. Size the window to the circle when collapsed.
-- **Optional auto-tuck:** after about 3 seconds idle, it slides half off the edge, and slides back out on hover. Off by default; toggleable later in Settings.
+- **Idle:** nothing is visible, and nothing blocks clicks anywhere.
+- **Bump:** resting the cursor on a screen edge for about 200ms grows a black bump that follows the cursor. Not while a mouse button is held, within 40px of a corner, over a fullscreen app, on the taskbar edge (by default) or where monitors meet.
+- **Pull out:** dragging the bump past about 40px pinches it off into the button. Releasing early snaps it back. The button can be dropped anywhere.
+- **Absorb:** after 3 untouched seconds it is absorbed into the nearest edge. The timer restarts while it is hovered, dragged, showing a menu, or showing a live state (recording, focus timer, muted mic).
+- **No saved position.** The app starts hidden. The global shortcut (Phase 2) pops the button out of the edge nearest the cursor and opens the menu.
+- **Design:** a plain solid black circle of about 48px. Later status rings draw on top of it.
+- **Multi-monitor, DPI and reduced motion** are supported. Idle CPU stays near 0%.
 
-**Done when:** I can drag it around all edges, it snaps, it stays out of the way, it survives a restart in the same spot, and it never steals clicks from apps behind it.
+**Done when:** every screen edge behaves normally while idle, and the bump, pull-out and absorb all work.
 
 ---
 
@@ -175,7 +173,7 @@ Build these as separate action modules. In Phase 6 I'll be able to enable, disab
 - **Launch at startup:** use the Tauri autostart plugin, **on by default**, and toggleable. Start silently: no window flash and no focus stealing.
 - **System tray / menu bar icon** with: Show/Hide button, Pause (hide for 1 hour), Settings, Quit.
 - **Settings window** (simple and clean):
-  - Button: size, idle opacity, auto-tuck on/off, hover behavior
+  - Button: size, enabled edges, hover delay, pull-out distance, absorb delay
   - Menu: radial vs. grid, global shortcut
   - Actions: enable/disable and drag to reorder
   - Capture: save folder, recording format/quality, audio sources
@@ -183,7 +181,7 @@ Build these as separate action modules. In Phase 6 I'll be able to enable, disab
 - **Hide automatically when a fullscreen app or game is running** (toggleable).
 - Settings are stored in a local JSON file and applied live without a restart.
 
-**Done when:** I reboot my computer, the button appears on its own in its last position, and every setting persists.
+**Done when:** I reboot my computer, the app starts on its own (hidden until pulled out), and every setting persists.
 
 ---
 
