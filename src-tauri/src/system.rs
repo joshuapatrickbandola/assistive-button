@@ -76,6 +76,33 @@ pub fn fullscreen_app_active() -> bool {
     }
 }
 
+/// The window the user is working in, as an opaque handle.
+#[cfg(windows)]
+pub fn foreground_window() -> isize {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    // SAFETY: a plain query with no arguments.
+    unsafe { GetForegroundWindow().0 as isize }
+}
+
+/// Brings a window from [`foreground_window`] back to the front.
+#[cfg(windows)]
+pub fn activate_window(handle: isize) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+    // SAFETY: Windows validates the handle; a stale one just fails.
+    unsafe {
+        let _ = SetForegroundWindow(HWND(handle as *mut _));
+    }
+}
+
+#[cfg(not(windows))]
+pub fn foreground_window() -> isize {
+    0
+}
+
+#[cfg(not(windows))]
+pub fn activate_window(_handle: isize) {}
+
 /// Edges of a monitor that hold a taskbar, whether it reserves space or hides.
 pub fn taskbar_edges(bounds: Rect, work_area: Rect) -> Vec<Edge> {
     let reserved = |edge| match edge {

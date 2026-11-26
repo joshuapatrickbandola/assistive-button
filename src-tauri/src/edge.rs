@@ -131,6 +131,8 @@ impl EdgeModes {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Monitor {
     pub bounds: Rect,
+    /// The part not reserved by the taskbar.
+    pub work_area: Rect,
     pub scale: f64,
     /// Edges that hold a taskbar, including an auto-hidden one.
     pub taskbar: Vec<Edge>,
@@ -237,13 +239,15 @@ pub mod tests {
     use super::*;
 
     pub fn monitor(x: i32, y: i32, width: i32, height: i32) -> Monitor {
+        let bounds = Rect {
+            x,
+            y,
+            width,
+            height,
+        };
         Monitor {
-            bounds: Rect {
-                x,
-                y,
-                width,
-                height,
-            },
+            bounds,
+            work_area: bounds,
             scale: 1.0,
             taskbar: vec![],
         }

@@ -1,5 +1,5 @@
 //! The button's behaviour as a state machine: hidden, bump, pull, out, stuck to
-//! an edge, absorb.
+//! an edge (where it can open the menu), absorb.
 //!
 //! It takes events and a clock and returns [`Effect`]s to carry out, so every
 //! rule is testable without a window. Positions are physical screen pixels;
@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::edge::{self, CORNER, Edge, EdgeModes, Hit, Monitor, Point};
+use crate::edge::{self, CORNER, Edge, EdgeModes, Hit, Monitor, Point, Rect};
 
 /// The bump follows the cursor until it is this far from the edge (logical px).
 const BUMP_KEEP_DEPTH: f64 = 40.0;
@@ -24,6 +24,10 @@ const BUTTON_MARGIN: f64 = 3.0;
 /// How long a released button takes to reach its edge.
 const SNAP: Duration = Duration::from_millis(200);
 const FRAME: Duration = Duration::from_millis(15);
+/// How long the menu takes to fade before its area stops taking clicks.
+const MENU_FADE: Duration = Duration::from_millis(130);
+/// Room the open menu needs beyond the button's centre (logical px).
+const MENU_REACH: f64 = 124.0;
 /// How long to wait for the renderer before carrying on without it.
 const SCENE_TIMEOUT: Duration = Duration::from_millis(1500);
 
@@ -58,10 +62,16 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Side of the square overlay window in logical pixels. It leaves room to
-    /// pull the button out while the window stays put.
+    /// The furthest the button's centre can sit from the window's centre. It is
+    /// the room for pulling the button out while the window stays put.
+    fn reach(&self) -> f64 {
+        self.pull_threshold + 1.25 * self.size
+    }
+
+    /// Side of the square overlay window in logical pixels. The menu fits around
+    /// the button wherever it sits, so opening it never moves the window.
     pub fn canvas(&self) -> f64 {
-        2.0 * (self.pull_threshold + 2.0 * self.size)
+        2.0 * (self.reach() + MENU_REACH)
     }
 }
 
@@ -101,12 +111,42 @@ pub enum Scene {
         dy: f64,
         distance: f64,
     },
-    Click,
+    /// Open the menu around the button. `bounds` is the usable screen area as
+    /// left, top, right and bottom, relative to the button's centre.
+    #[serde(rename = "menu-open")]
+    MenuOpen {
+        edge: Edge,
+        dx: f64,
+        dy: f64,
+        bounds: [f64; 4],
+        /// Opened without the mouse, so an item should start selected.
+        keyboard: bool,
+    },
+    #[serde(rename = "menu-close")]
+    MenuClose,
     Clear,
 }
 
-/// Which part of the overlay window receives the mouse.
+/// A clickable piece of the menu: logical pixels from the window's centre.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct MenuShape {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    /// An ellipse rather than a rectangle.
+    pub round: bool,
+}
+
+/// A clickable area of the window, in physical window coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Part {
+    pub rect: Rect,
+    pub round: bool,
+}
+
+/// Which part of the overlay window receives the mouse.
+#[derive(Debug, Clone, PartialEq)]
 pub enum Interaction {
     /// Every click goes to whatever is behind.
     PassThrough,
@@ -114,9 +154,21 @@ pub enum Interaction {
     Capture,
     /// An ellipse in window coordinates (physical px); the rest passes through.
     Ellipse { center: Point, radius: (i32, i32) },
+    /// Several areas, for the button and its open menu.
+    Parts(Vec<Part>),
 }
 
+/// Whether the overlay has the keyboard.
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Focus {
+    Take,
+    /// `restore` hands the keyboard back to the app that had it.
+    Release {
+        restore: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     /// Move the overlay: top-left corner and side, in physical pixels.
     Frame {
@@ -124,6 +176,7 @@ pub enum Effect {
         side: i32,
     },
     Interaction(Interaction),
+    Focus(Focus),
     Scene(Scene),
     Show,
     Hide,
@@ -192,6 +245,14 @@ pub struct Controller {
     /// Reasons from the app to keep the button out, such as an open menu.
     holds: BTreeSet<String>,
     absorb_at: Option<Instant>,
+    /// The open menu's clickable areas, or `None` while it is closed.
+    menu: Option<Vec<Part>>,
+    /// Set to open the menu once the button is at rest; true for keyboard use.
+    menu_wanted: Option<bool>,
+    /// When a closed menu's areas stop taking clicks.
+    menu_fading: Option<Instant>,
+    /// Top-left corner of the overlay window.
+    window_origin: Point,
     /// Button centre relative to the window centre, in logical pixels.
     offset: (f64, f64),
     next_id: u64,
@@ -210,6 +271,10 @@ impl Controller {
             button_down: false,
             holds: BTreeSet::new(),
             absorb_at: None,
+            menu: None,
+            menu_wanted: None,
+            menu_fading: None,
+            window_origin: (0, 0),
             offset: (0.0, 0.0),
             next_id: 0,
         }
@@ -235,7 +300,11 @@ impl Controller {
             _ => None,
         };
         let arming = self.arming.map(|arming| arming.due);
-        state.into_iter().chain(arming).min()
+        state
+            .into_iter()
+            .chain(arming)
+            .chain(self.menu_fading)
+            .min()
     }
 
     /// `unwelcome` is asked only when a bump is about to appear: true while a
@@ -250,6 +319,16 @@ impl Controller {
                 } else {
                     self.show_bump(hit, &mut effects);
                 }
+            }
+        }
+        if self.menu_fading.is_some_and(|at| at <= now) {
+            self.menu_fading = None;
+            if let State::Out {
+                center,
+                press: None,
+            } = self.state
+            {
+                self.show_button_region(center, &mut effects);
             }
         }
         match self.state {
@@ -297,6 +376,9 @@ impl Controller {
                 if press.moved {
                     *center = (point.0 - press.grab.0, point.1 - press.grab.1);
                     let center = *center;
+                    // A drag is not a click: the menu goes away.
+                    self.menu_wanted = None;
+                    self.close_menu(true, now, &mut effects);
                     self.place_free(center, &mut effects);
                 }
             }
@@ -314,6 +396,10 @@ impl Controller {
         self.arming = None;
         if edge::detect(&self.monitors, self.config.edges, point).is_some() {
             self.blocked = true;
+        }
+        if self.menu.is_some() && !self.is_over_menu(point) {
+            // Focus belongs to whatever was clicked.
+            self.close_menu(false, now, &mut effects);
         }
         // A click elsewhere dismisses the bump.
         if let State::Bump(hit) = self.state
@@ -339,11 +425,11 @@ impl Controller {
                 center,
                 press: Some(press),
             } => {
+                if !press.moved {
+                    self.toggle_menu_on_click(now, &mut effects);
+                }
                 // A click also snaps, in case it interrupted an earlier snap.
                 self.snap(center, now, &mut effects);
-                if !press.moved {
-                    effects.push(Effect::Scene(Scene::Click));
-                }
             }
             _ => {}
         }
@@ -368,6 +454,10 @@ impl Controller {
                 }
             }
             State::Out { center, .. } | State::Snapping { center, .. } => {
+                // Other parts of an open menu are not the button.
+                if !self.is_near_button(start, center) {
+                    return effects;
+                }
                 if self.button_down {
                     self.state = State::Out {
                         center,
@@ -379,8 +469,8 @@ impl Controller {
                     };
                     effects.push(Effect::Interaction(Interaction::Capture));
                 } else {
+                    self.toggle_menu_on_click(now, &mut effects);
                     self.snap(center, now, &mut effects);
-                    effects.push(Effect::Scene(Scene::Click));
                 }
             }
             _ => {}
@@ -417,11 +507,29 @@ impl Controller {
         Vec::new()
     }
 
-    /// Pops the button out of the edge nearest the cursor, for the global shortcut.
+    /// The global shortcut. A hidden button pops out of the edge nearest the
+    /// cursor with its menu open; one that is already out toggles its menu.
     pub fn summon(&mut self, now: Instant) -> Vec<Effect> {
         let mut effects = Vec::new();
-        if !matches!(self.state, State::Hidden | State::Leaving { .. }) {
-            return effects;
+        match self.state {
+            State::Hidden | State::Leaving { .. } | State::Bump(_) => {}
+            State::Out {
+                center,
+                press: None,
+            } => {
+                if self.menu.is_some() {
+                    self.close_menu(true, now, &mut effects);
+                } else {
+                    self.open_menu(center, true, &mut effects);
+                }
+                self.update_absorb_timer(now);
+                return effects;
+            }
+            State::Snapping { .. } => {
+                self.menu_wanted = Some(true);
+                return effects;
+            }
+            _ => return effects,
         }
         let cursor = self.cursor;
         let Some((index, edge)) = edge::nearest_edge(&self.monitors, self.config.edges, cursor)
@@ -434,10 +542,52 @@ impl Controller {
         let anchor = edge.point(monitor.bounds, along, 0);
         let center = edge.point(monitor.bounds, along, self.pop_out_depth(index));
         self.arming = None;
+        self.menu_wanted = Some(true);
         self.anchor_window(index, anchor, &mut effects);
         effects.push(Effect::Interaction(Interaction::PassThrough));
         effects.push(Effect::Show);
         self.begin_detach(anchor, center, edge, false, now, &mut effects);
+        effects
+    }
+
+    /// The UI has laid out the open menu; these areas should take clicks.
+    pub fn set_menu_shapes(&mut self, shapes: &[MenuShape]) -> Vec<Effect> {
+        let State::Out { center, .. } = self.state else {
+            return Vec::new();
+        };
+        if self.menu.is_none() {
+            return Vec::new();
+        }
+        let scale = self.scale_at(center);
+        let half = (self.config.canvas() * scale).round() as i32 / 2;
+        let px = |logical: f64| (logical * scale).round() as i32;
+        let parts: Vec<Part> = shapes
+            .iter()
+            .map(|shape| Part {
+                rect: Rect {
+                    x: half + px(shape.x),
+                    y: half + px(shape.y),
+                    width: px(shape.width),
+                    height: px(shape.height),
+                },
+                round: shape.round,
+            })
+            .collect();
+        let button = self.button_part(center);
+        let all = std::iter::once(button)
+            .chain(parts.iter().copied())
+            .collect();
+        self.menu = Some(parts);
+        vec![Effect::Interaction(Interaction::Parts(all))]
+    }
+
+    /// Closes the menu: Escape, or an action was chosen. `restore` hands the
+    /// keyboard back to the app that had it.
+    pub fn dismiss_menu(&mut self, restore: bool, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        self.menu_wanted = None;
+        self.close_menu(restore, now, &mut effects);
+        self.update_absorb_timer(now);
         effects
     }
 
@@ -448,6 +598,8 @@ impl Controller {
         }
         self.monitors = monitors;
         self.arming = None;
+        self.menu_wanted = None;
+        self.close_menu(false, now, &mut effects);
         match self.state {
             // A button that is out moves to an edge of a monitor that still exists.
             State::Out { center, .. } | State::Snapping { center, .. } => {
@@ -498,12 +650,14 @@ impl Controller {
     }
 
     /// Centres the window on a point of the screen edge.
-    fn anchor_window(&self, monitor: usize, anchor: Point, effects: &mut Vec<Effect>) {
+    fn anchor_window(&mut self, monitor: usize, anchor: Point, effects: &mut Vec<Effect>) {
         let side = self.monitors[monitor].px(self.config.canvas());
-        effects.push(Effect::Frame {
-            origin: (anchor.0 - side / 2, anchor.1 - side / 2),
-            side,
-        });
+        self.frame((anchor.0 - side / 2, anchor.1 - side / 2), side, effects);
+    }
+
+    fn frame(&mut self, origin: Point, side: i32, effects: &mut Vec<Effect>) {
+        self.window_origin = origin;
+        effects.push(Effect::Frame { origin, side });
     }
 
     fn bump_region(&self, hit: Hit) -> Interaction {
@@ -590,6 +744,8 @@ impl Controller {
 
     fn hide(&mut self, effects: &mut Vec<Effect>) {
         self.state = State::Hidden;
+        self.menu_wanted = None;
+        self.menu_fading = None;
         effects.push(Effect::Scene(Scene::Clear));
         effects.push(Effect::Hide);
     }
@@ -620,13 +776,8 @@ impl Controller {
         }
     }
 
-    /// The furthest the button's centre can sit from the window's centre.
-    fn reach(&self) -> f64 {
-        self.config.canvas() / 2.0 - self.config.size * 0.75
-    }
-
     fn clamp_to_canvas(&self, (dx, dy): (f64, f64)) -> (f64, f64) {
-        let reach = self.reach();
+        let reach = self.config.reach();
         (dx.clamp(-reach, reach), dy.clamp(-reach, reach))
     }
 
@@ -698,29 +849,122 @@ impl Controller {
     }
 
     /// Moves the window so the frozen drawing lands on `center`.
-    fn place_free(&self, center: Point, effects: &mut Vec<Effect>) {
+    fn place_free(&mut self, center: Point, effects: &mut Vec<Effect>) {
         let scale = self.scale_at(center);
         let side = (self.config.canvas() * scale).round() as i32;
-        effects.push(Effect::Frame {
-            origin: (
-                center.0 - side / 2 - (self.offset.0 * scale).round() as i32,
-                center.1 - side / 2 - (self.offset.1 * scale).round() as i32,
-            ),
-            side,
-        });
+        let origin = (
+            center.0 - side / 2 - (self.offset.0 * scale).round() as i32,
+            center.1 - side / 2 - (self.offset.1 * scale).round() as i32,
+        );
+        self.frame(origin, side, effects);
     }
 
-    fn show_button_region(&self, center: Point, effects: &mut Vec<Effect>) {
+    /// The button's centre and clickable radius in window coordinates.
+    fn button_circle(&self, center: Point) -> (Point, i32) {
         let scale = self.scale_at(center);
         let side = (self.config.canvas() * scale).round() as i32;
         let radius = ((self.config.size / 2.0 + BUTTON_MARGIN) * scale).round() as i32;
+        let position = (
+            side / 2 + (self.offset.0 * scale).round() as i32,
+            side / 2 + (self.offset.1 * scale).round() as i32,
+        );
+        (position, radius)
+    }
+
+    fn button_part(&self, center: Point) -> Part {
+        let ((x, y), radius) = self.button_circle(center);
+        Part {
+            rect: Rect {
+                x: x - radius,
+                y: y - radius,
+                width: 2 * radius,
+                height: 2 * radius,
+            },
+            round: true,
+        }
+    }
+
+    fn show_button_region(&self, center: Point, effects: &mut Vec<Effect>) {
+        let (position, radius) = self.button_circle(center);
         effects.push(Effect::Interaction(Interaction::Ellipse {
-            center: (
-                side / 2 + (self.offset.0 * scale).round() as i32,
-                side / 2 + (self.offset.1 * scale).round() as i32,
-            ),
+            center: position,
             radius: (radius, radius),
         }));
+    }
+
+    /// Like [`is_over_button`](Self::is_over_button), including the clickable rim.
+    fn is_near_button(&self, point: Point, center: Point) -> bool {
+        let radius = (self.config.size / 2.0 + BUTTON_MARGIN) * self.scale_at(center);
+        f64::from(point.0 - center.0).hypot(f64::from(point.1 - center.1)) <= radius
+    }
+
+    fn is_over_menu(&self, point: Point) -> bool {
+        if let State::Out { center, .. } = self.state
+            && self.is_near_button(point, center)
+        {
+            return true;
+        }
+        let local = (
+            point.0 - self.window_origin.0,
+            point.1 - self.window_origin.1,
+        );
+        self.menu
+            .iter()
+            .flatten()
+            .any(|part| part.rect.contains(local))
+    }
+
+    fn toggle_menu_on_click(&mut self, now: Instant, effects: &mut Vec<Effect>) {
+        if self.menu.is_some() {
+            self.close_menu(true, now, effects);
+        } else {
+            // Opened once the button is at rest.
+            self.menu_wanted = Some(false);
+        }
+    }
+
+    fn open_menu(&mut self, center: Point, keyboard: bool, effects: &mut Vec<Effect>) {
+        let Some(index) = edge::monitor_at(&self.monitors, center) else {
+            return;
+        };
+        let monitor = &self.monitors[index];
+        // The edge the button rests against is the closest one.
+        let edge = Edge::ALL
+            .into_iter()
+            .min_by_key(|edge| edge.depth(monitor.bounds, center))
+            .unwrap_or(Edge::Left);
+        // Keep clear of the taskbar, unless the button itself is on it.
+        let area = if monitor.work_area.contains(center) {
+            monitor.work_area
+        } else {
+            monitor.bounds
+        };
+        let relative = |value: i32| f64::from(value) / monitor.scale;
+        let bounds = [
+            relative(area.x - center.0),
+            relative(area.y - center.1),
+            relative(area.x + area.width - center.0),
+            relative(area.y + area.height - center.1),
+        ];
+        self.menu = Some(Vec::new());
+        self.menu_fading = None;
+        effects.push(Effect::Focus(Focus::Take));
+        effects.push(Effect::Scene(Scene::MenuOpen {
+            edge,
+            dx: self.offset.0,
+            dy: self.offset.1,
+            bounds,
+            keyboard,
+        }));
+    }
+
+    fn close_menu(&mut self, restore: bool, now: Instant, effects: &mut Vec<Effect>) {
+        if self.menu.take().is_none() {
+            return;
+        }
+        self.menu_fading = Some(now + MENU_FADE);
+        effects.push(Effect::Scene(Scene::MenuClose));
+        effects.push(Effect::Focus(Focus::Release { restore }));
     }
 
     fn is_over_button(&self, center: Point) -> bool {
@@ -735,7 +979,7 @@ impl Controller {
             State::Out {
                 center,
                 press: None,
-            } => self.holds.is_empty() && !self.is_over_button(center),
+            } => self.holds.is_empty() && self.menu.is_none() && !self.is_over_button(center),
             _ => false,
         };
         if !idle {
@@ -786,7 +1030,15 @@ impl Controller {
             press: None,
         };
         self.place_free(center, effects);
-        self.show_button_region(center, effects);
+        // An open menu keeps its own, larger, clickable area.
+        if self.menu.is_none() {
+            self.show_button_region(center, effects);
+        }
+        if let Some(keyboard) = self.menu_wanted.take()
+            && self.menu.is_none()
+        {
+            self.open_menu(center, keyboard, effects);
+        }
     }
 
     fn advance_snap(&mut self, now: Instant, effects: &mut Vec<Effect>) {
@@ -913,6 +1165,20 @@ mod tests {
             self.controller.button_up(to, self.now);
         }
 
+        /// Clicks the resting button without moving it.
+        fn click(&mut self) -> Vec<Effect> {
+            let center = self.center();
+            self.to(center);
+            let mut effects = self.controller.button_down(center, self.now);
+            effects.extend(self.controller.press(self.now));
+            effects.extend(self.controller.button_up(center, self.now));
+            effects
+        }
+
+        fn menu_is_open(&self) -> bool {
+            self.controller.menu.is_some()
+        }
+
         fn center(&self) -> Point {
             match self.controller.state {
                 State::Out { center, .. } | State::Snapping { center, .. } => center,
@@ -1003,8 +1269,8 @@ mod tests {
         assert_eq!(
             moved,
             vec![Effect::Frame {
-                origin: (-136, 600 - 136),
-                side: 272
+                origin: (-224, 600 - 224),
+                side: 448
             }]
         );
         let left = sim.to((60, 600));
@@ -1054,16 +1320,16 @@ mod tests {
         // The drawing keeps its place on the canvas, and so does the button
         // on screen: window origin + canvas centre + offset == cursor.
         assert!(effects.contains(&Effect::Frame {
-            origin: (45 - 136 - 45, 505 - 136 - 5),
-            side: 272
+            origin: (45 - 224 - 45, 505 - 224 - 5),
+            side: 448
         }));
         // Dragging continues in the same gesture.
         let effects = sim.to((900, 400));
         assert_eq!(
             effects,
             vec![Effect::Frame {
-                origin: (900 - 136 - 45, 400 - 136 - 5),
-                side: 272
+                origin: (900 - 224 - 45, 400 - 224 - 5),
+                side: 448
             }]
         );
         sim.controller.button_up((900, 400), sim.now);
@@ -1078,15 +1344,138 @@ mod tests {
         sim.controller.button_down((26, 500), sim.now);
         sim.controller.press(sim.now);
         sim.to((29, 500));
-        let effects = sim.controller.button_up((29, 500), sim.now);
-        assert!(scenes(&effects).contains(&Scene::Click));
+        sim.controller.button_up((29, 500), sim.now);
+        assert!(sim.menu_is_open());
         assert_eq!(sim.center(), (24, 500));
+        sim.click();
 
         sim.controller.button_down((26, 500), sim.now);
         sim.controller.press(sim.now);
         sim.to((300, 500));
-        let effects = sim.controller.button_up((300, 500), sim.now);
-        assert!(!scenes(&effects).contains(&Scene::Click));
+        sim.controller.button_up((300, 500), sim.now);
+        sim.wait(210);
+        assert!(!sim.menu_is_open());
+    }
+
+    fn opens(effects: &[Effect]) -> Option<Scene> {
+        scenes(effects)
+            .into_iter()
+            .find(|scene| matches!(scene, Scene::MenuOpen { .. }))
+    }
+
+    /// A ring item 76px to the right of the button, as the UI would report it.
+    fn item() -> MenuShape {
+        MenuShape {
+            // This button is drawn 60px from the window centre.
+            x: 60.0 + 76.0 - 20.0,
+            y: -20.0,
+            width: 40.0,
+            height: 40.0,
+            round: true,
+        }
+    }
+
+    #[test]
+    fn clicking_the_button_opens_the_menu_and_clicking_again_closes_it() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        let effects = sim.click();
+        assert!(effects.contains(&Effect::Focus(Focus::Take)));
+        let Some(Scene::MenuOpen {
+            edge,
+            bounds,
+            keyboard,
+            ..
+        }) = opens(&effects)
+        else {
+            panic!("no menu: {effects:?}");
+        };
+        assert_eq!((edge, keyboard), (Edge::Left, false));
+        assert_eq!(bounds, [-24.0, -500.0, 1896.0, 580.0]);
+
+        let effects = sim.click();
+        assert!(!sim.menu_is_open());
+        assert!(effects.contains(&Effect::Focus(Focus::Release { restore: true })));
+        assert!(opens(&effects).is_none());
+    }
+
+    #[test]
+    fn the_open_menu_keeps_the_button_out() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.click();
+        sim.to((600, 600));
+        assert!(sim.wait(60_000).is_empty());
+        let effects = sim.controller.dismiss_menu(true, sim.now);
+        assert!(scenes(&effects).contains(&Scene::MenuClose));
+        // First its area is released, then three seconds later the button goes.
+        assert!(matches!(
+            sim.wait(130)[..],
+            [Effect::Interaction(Interaction::Ellipse { .. })]
+        ));
+        assert!(sim.wait(2869).is_empty());
+        assert!(!sim.wait(1).is_empty());
+    }
+
+    #[test]
+    fn menu_items_take_clicks_and_clicking_elsewhere_closes_it() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.click();
+        let effects = sim.controller.set_menu_shapes(&[item()]);
+        assert!(matches!(
+            &effects[..],
+            [Effect::Interaction(Interaction::Parts(parts))] if parts.len() == 2
+        ));
+        // On the item: the menu stays, and the press is not the button's.
+        sim.controller.button_down((100, 500), sim.now);
+        assert!(sim.menu_is_open());
+        assert!(sim.controller.press(sim.now).is_empty());
+        sim.controller.button_up((100, 500), sim.now);
+        assert!(sim.menu_is_open());
+
+        let effects = sim.controller.button_down((900, 900), sim.now);
+        assert!(!sim.menu_is_open());
+        assert!(effects.contains(&Effect::Focus(Focus::Release { restore: false })));
+    }
+
+    #[test]
+    fn dragging_the_button_closes_the_menu() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.click();
+        sim.drag((24, 500), (500, 400));
+        sim.wait(500);
+        assert!(!sim.menu_is_open());
+    }
+
+    #[test]
+    fn the_shortcut_pops_out_with_the_menu_open_and_then_toggles_it() {
+        let mut sim = Sim::new();
+        sim.to((300, 500));
+        let effects = sim.controller.summon(sim.now);
+        let id = scene_id(&effects);
+        let mut effects = sim.controller.scene_done(id, sim.now);
+        effects.extend(sim.wait(210));
+        assert!(matches!(
+            opens(&effects),
+            Some(Scene::MenuOpen { keyboard: true, .. })
+        ));
+        assert_eq!(sim.center(), (24, 500));
+        sim.controller.summon(sim.now);
+        assert!(!sim.menu_is_open());
+        sim.controller.summon(sim.now);
+        assert!(sim.menu_is_open());
+    }
+
+    #[test]
+    fn a_monitor_change_closes_the_menu() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.click();
+        sim.controller
+            .set_monitors(vec![monitor(0, 0, 1280, 720)], sim.now);
+        assert!(!sim.menu_is_open());
     }
 
     #[test]

@@ -6,7 +6,7 @@ mod shape;
 mod stage;
 mod system;
 
-use tauri::Manager;
+use tauri::{Manager, WindowEvent};
 
 /// Lets placeholder actions show that they ran, in the terminal running the app.
 #[tauri::command]
@@ -24,6 +24,8 @@ pub fn run() {
             stage::stage_done,
             stage::stage_hold,
             stage::stage_summon,
+            stage::stage_menu_shapes,
+            stage::stage_menu_close,
         ])
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
@@ -36,6 +38,12 @@ pub fn run() {
             hook::install(&window, move || {
                 handle.state::<stage::Stage>().displays_changed(&overlay);
             })?;
+            let handle = app.handle().clone();
+            window.on_window_event(move |event| {
+                if matches!(event, WindowEvent::Focused(false)) {
+                    handle.state::<stage::Stage>().focus_lost();
+                }
+            });
             Ok(())
         })
         .run(tauri::generate_context!())
