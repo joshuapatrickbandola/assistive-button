@@ -1,14 +1,23 @@
+mod brightness;
 mod capture;
+mod clipboard;
 mod controller;
 mod cursor;
 mod edge;
 mod hook;
+mod launch;
+mod live;
 mod media;
+mod mic;
+mod note;
+mod panel;
 mod popup;
+mod power;
 mod shape;
 mod shortcut;
 mod stage;
 mod system;
+mod timer;
 
 use tauri::{Manager, WindowEvent};
 
@@ -24,8 +33,32 @@ pub fn run() {
             shortcut::set_shortcut,
             stage::stage_menu_shapes,
             stage::stage_menu_close,
-            media::panel::media_panel_open,
-            media::panel::media_panel_close,
+            power::keep_awake_get,
+            power::keep_awake_set,
+            power::lock_screen,
+            power::show_desktop,
+            power::dark_mode_get,
+            power::dark_mode_set,
+            launch::launch_folder,
+            launch::launch_open,
+            brightness::brightness_get,
+            brightness::brightness_set,
+            live::live_status,
+            mic::mic_available,
+            mic::mic_muted_get,
+            mic::mic_set_muted,
+            timer::timer_active,
+            timer::timer_toggle,
+            note::note_load,
+            note::note_update,
+            clipboard::clipboard_set_enabled,
+            clipboard::clipboard_enabled,
+            clipboard::clipboard_items,
+            clipboard::clipboard_thumbnail,
+            clipboard::clipboard_copy,
+            clipboard::clipboard_clear,
+            panel::panel_open,
+            panel::panel_close,
             media::media_watch_ring,
             media::media_state,
             media::media_art,
@@ -35,7 +68,9 @@ pub fn run() {
             capture::capture_screenshot,
             capture::record_start,
             capture::selector_image,
-            capture::selector_is_recording,
+            capture::selector_purpose,
+            capture::capture_tool,
+            capture::ocr_available,
             capture::selector_done,
             popup::popup_ready,
             capture::toast_content,
@@ -44,7 +79,12 @@ pub fn run() {
         ])
         .manage(capture::Captures::default())
         .manage(media::Media::default())
-        .manage(media::panel::Panel::default())
+        .manage(panel::Panel::default())
+        .manage(live::Live::default())
+        .manage(mic::Mic::default())
+        .manage(timer::Timer::default())
+        .manage(note::Note::default())
+        .manage(clipboard::Clipboard::default())
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
             let window = app
@@ -53,8 +93,15 @@ pub fn run() {
             app.manage(stage::start(window.clone()));
             let handle = app.handle().clone();
             let overlay = window.clone();
-            hook::install(&window, move || {
-                handle.state::<stage::Stage>().displays_changed(&overlay);
+            let copies = clipboard::start(app.handle().clone());
+            hook::install(&window, move |event| match event {
+                hook::Event::Display => {
+                    handle.state::<stage::Stage>().displays_changed(&overlay);
+                }
+                // The worker only ends with the app.
+                hook::Event::Clipboard => {
+                    let _ = copies.send(());
+                }
             })?;
             let handle = app.handle().clone();
             window.on_window_event(move |event| {

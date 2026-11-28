@@ -1,0 +1,38 @@
+/* A row with an icon, a slider and its value. */
+.slider-row {
+  display: grid;
+  grid-template-columns: 24px 1fr 34px;
+  gap: 8px;
+  align-items: center;
+}
+
+#mute,
+.slider-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+/* The speaker shows sound waves, or a cross when muted. */
+#cross,
+#mute[aria-pressed="true"] #waves {
+  display: none;
+}
+
+#mute[aria-pressed="true"] #cross {
+  display: inline;
+}
+
+input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+output {
+  text-align: right;
+  color: var(--soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

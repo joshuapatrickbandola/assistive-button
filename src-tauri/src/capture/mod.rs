@@ -4,9 +4,11 @@
 //! the screen is recorded, the button is left out of the video and shows it.
 
 mod audio;
+mod color;
 mod grab;
 mod mixer;
-mod picture;
+mod ocr;
+pub(crate) mod picture;
 mod platform;
 mod record;
 
@@ -47,6 +49,31 @@ enum Purpose {
         handle: isize,
         options: record::Options,
     },
+    Color {
+        format: color::Format,
+    },
+    Text {
+        language: String,
+    },
+}
+
+/// A tool that works on something picked from the frozen screen.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Tool {
+    /// Copy a pixel's colour.
+    Color { format: color::Format },
+    /// Copy the text inside a region.
+    Text { language: String },
+}
+
+impl Tool {
+    fn purpose(self) -> Purpose {
+        match self {
+            Tool::Color { format } => Purpose::Color { format },
+            Tool::Text { language } => Purpose::Text { language },
+        }
+    }
 }
 
 /// A frozen frame waiting for the user to pick a region.
@@ -58,6 +85,10 @@ struct Pending {
     purpose: Purpose,
 }
 
+const TOAST_SECONDS: u32 = 6;
+/// Messages that are not about something the user just did stay longer.
+const NOTICE_SECONDS: u32 = 20;
+
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Toast {
@@ -65,6 +96,8 @@ pub struct Toast {
     detail: String,
     /// Whether there is a file to open or show.
     has_file: bool,
+    /// How long it stays, in seconds.
+    seconds: u32,
 }
 
 #[derive(Default)]
@@ -97,7 +130,7 @@ pub struct Selection {
 }
 
 /// `folder` if given, otherwise `Pictures\AssistiveButton`.
-fn target_folder(app: &AppHandle, folder: &str) -> Result<PathBuf, String> {
+pub fn target_folder(app: &AppHandle, folder: &str) -> Result<PathBuf, String> {
     if !folder.trim().is_empty() {
         return Ok(PathBuf::from(folder.trim()));
     }
@@ -124,8 +157,29 @@ fn report_failure(app: &AppHandle, monitor: Rect, error: String) {
             title: "Capture failed".into(),
             detail: error,
             has_file: false,
+            seconds: TOAST_SECONDS,
         },
     );
+}
+
+/// A toast from elsewhere in the app, beside the button's monitor.
+pub fn notify(app: &AppHandle, title: &str, detail: &str) {
+    let point = app.state::<Stage>().button_center().or_else(|| {
+        let cursor = app.cursor_position().ok()?;
+        Some((cursor.x as i32, cursor.y as i32))
+    });
+    if let Some((_, monitor)) = platform::monitor_at(point.unwrap_or((0, 0))) {
+        show_toast(
+            app,
+            monitor,
+            Toast {
+                title: title.into(),
+                detail: detail.into(),
+                has_file: false,
+                seconds: NOTICE_SECONDS,
+            },
+        );
+    }
 }
 
 /// Saves the picture, copies it and says how that went.
@@ -159,6 +213,7 @@ fn finish(app: &AppHandle, picture: Picture, monitor: Rect, folder: PathBuf) {
             title: title.into(),
             detail,
             has_file: saved.is_ok(),
+            seconds: TOAST_SECONDS,
         },
     );
 }
@@ -286,16 +341,15 @@ pub fn selector_image(captures: State<'_, Captures>) -> Result<tauri::ipc::Respo
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-/// Whether the open selector is choosing what to record.
+/// What the open selector is picking, which decides how it looks and behaves.
 #[tauri::command]
-pub fn selector_is_recording(captures: State<'_, Captures>) -> bool {
-    matches!(
-        captures.lock().pending,
-        Some(Pending {
-            purpose: Purpose::Recording { .. },
-            ..
-        })
-    )
+pub fn selector_purpose(captures: State<'_, Captures>) -> &'static str {
+    match captures.lock().pending.as_ref().map(|p| &p.purpose) {
+        Some(Purpose::Recording { .. }) => "recording",
+        Some(Purpose::Color { .. }) => "color",
+        Some(Purpose::Text { .. }) => "text",
+        Some(Purpose::Screenshot) | None => "screenshot",
+    }
 }
 
 /// The user picked a region, or cancelled with `None`.
@@ -331,10 +385,117 @@ pub async fn selector_done(app: AppHandle, selection: Option<Selection>) {
                 }
             }
         }
+        (Some(s), Purpose::Color { format }) => {
+            if let Some(color) = color::Color::at(&pending.picture, s.x, s.y) {
+                finish_color(&app, color, format, pending.monitor);
+            }
+            app.state::<Captures>().lock().busy = false;
+        }
+        (Some(s), Purpose::Text { language }) => {
+            if let Some(part) = pending.picture.crop(s.x, s.y, s.width, s.height) {
+                finish_text(&app, part, language, pending.monitor);
+            }
+            app.state::<Captures>().lock().busy = false;
+        }
         (None, _) => app.state::<Captures>().lock().busy = false,
     }
     // A recording holds the button out by itself.
     app.state::<Stage>().hold(SELECTING, false);
+}
+
+/// Puts text on the clipboard.
+fn copy_text(text: &str) -> Result<(), arboard::Error> {
+    arboard::Clipboard::new()?.set_text(text)
+}
+
+/// A toast about something that is not a file.
+fn announce(app: &AppHandle, monitor: Rect, title: String, detail: String) {
+    show_toast(
+        app,
+        monitor,
+        Toast {
+            title,
+            detail,
+            has_file: false,
+            seconds: TOAST_SECONDS,
+        },
+    );
+}
+
+fn finish_color(app: &AppHandle, color: color::Color, format: color::Format, monitor: Rect) {
+    let copied = color.write(format);
+    let title = match copy_text(&copied) {
+        Ok(()) => format!("Copied {copied}"),
+        Err(error) => {
+            eprintln!("could not copy the colour: {error}");
+            "Colour picked, but not copied".into()
+        }
+    };
+    let detail = format!("{}   {}", color.hex(), color.rgb());
+    announce(app, monitor, title, detail);
+}
+
+/// Reads the text in `part`, copies it and shows how it starts.
+fn finish_text(app: &AppHandle, part: Picture, language: String, monitor: Rect) {
+    // On a thread of its own, set up for the Windows recognition calls.
+    let result = thread::spawn(move || {
+        wasapi::initialize_mta()
+            .ok()
+            .map_err(|error| error.to_string())?;
+        ocr::read(&part, &language)
+    })
+    .join()
+    .unwrap_or_else(|_| Err("text recognition failed".into()));
+    let (title, detail) = match result {
+        Ok(text) if text.trim().is_empty() => {
+            ("No text found".into(), "The clipboard is unchanged.".into())
+        }
+        Ok(text) => match copy_text(&text) {
+            Ok(()) => ("Text copied".into(), ocr::preview(&text)),
+            Err(error) => ("Text read, but not copied".into(), error.to_string()),
+        },
+        Err(error) => ("Could not read the text".into(), error),
+    };
+    announce(app, monitor, title, detail);
+}
+
+/// Whether text recognition works here.
+#[tauri::command]
+pub async fn ocr_available() -> bool {
+    thread::spawn(|| wasapi::initialize_mta().ok().is_ok() && ocr::available())
+        .join()
+        .unwrap_or(false)
+}
+
+/// Freezes the button's monitor for the user to pick something on it.
+#[tauri::command]
+pub async fn capture_tool(app: AppHandle, tool: Tool) -> Result<(), String> {
+    let Some((handle, monitor)) = claim_monitor(&app)? else {
+        return Ok(());
+    };
+    let previous_focus = system::foreground_window();
+    let result = grab_without_button(&app, handle).and_then(|picture| {
+        let pending = Pending {
+            picture,
+            monitor,
+            folder: PathBuf::new(),
+            previous_focus,
+            purpose: tool.purpose(),
+        };
+        // Stays busy until the selector reports back.
+        select_region(&app, pending)
+    });
+    if let Err(error) = &result {
+        {
+            let captures = app.state::<Captures>();
+            let mut inner = captures.lock();
+            inner.pending = None;
+            inner.busy = false;
+        }
+        app.state::<Stage>().hold(SELECTING, false);
+        report_failure(&app, monitor, error.clone());
+    }
+    result
 }
 
 /// Ends the screen recording, if one is running.
@@ -399,6 +560,7 @@ fn announce_recording(app: &AppHandle, monitor: Rect, path: PathBuf, summary: re
             title,
             detail,
             has_file: true,
+            seconds: TOAST_SECONDS,
         },
     );
 }

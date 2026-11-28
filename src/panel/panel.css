@@ -1,92 +1,15 @@
-:root {
-  color-scheme: light dark;
-  --surface: rgb(250 250 252);
-  --ink: rgb(28 28 32);
-  --soft: rgb(96 96 104);
-  --control: rgb(232 232 237);
-  --rim: rgb(0 0 0 / 0.14);
-  --accent: rgb(0 103 192);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: rgb(40 40 44);
-    --ink: rgb(244 244 246);
-    --soft: rgb(170 170 178);
-    --control: rgb(62 62 68);
-    --rim: rgb(255 255 255 / 0.16);
-    --accent: rgb(96 205 255);
-  }
-}
-
-html,
-body {
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: var(--surface);
-  color: var(--ink);
-  font: 13px/18px "Segoe UI", system-ui, sans-serif;
-  user-select: none;
-}
-
-[hidden] {
-  display: none !important;
-}
-
+/* The music panel. */
 main {
-  box-sizing: border-box;
   display: grid;
   grid-template-rows: 64px 34px 24px;
   align-content: space-between;
-  height: 100%;
   padding: 10px 14px;
-  border: 1px solid var(--rim);
-}
-
-svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-button {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: inherit;
-  font: inherit;
-}
-
-button:not(:disabled):hover {
-  background: var(--control);
-}
-
-button:disabled {
-  opacity: 0.35;
-}
-
-button:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 #close {
   position: absolute;
   top: 5px;
   right: 6px;
-  width: 22px;
-  height: 22px;
-  font-size: 16px;
 }
 
 #now {
@@ -155,39 +78,4 @@ p {
 
 #toggle {
   background: var(--control);
-}
-
-#sound {
-  display: grid;
-  grid-template-columns: 24px 1fr 34px;
-  gap: 8px;
-  align-items: center;
-}
-
-#mute {
-  width: 24px;
-  height: 24px;
-}
-
-/* The speaker shows sound waves, or a cross when muted. */
-#cross,
-#mute[aria-pressed="true"] #waves {
-  display: none;
-}
-
-#mute[aria-pressed="true"] #cross {
-  display: inline;
-}
-
-#volume {
-  width: 100%;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-#level {
-  text-align: right;
-  color: var(--soft);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }

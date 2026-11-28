@@ -10,6 +10,10 @@
     <div id="dim"></div>
     <div id="box" hidden><span id="size"></span></div>
     <div id="hint">Drag to select a region. Press Esc to cancel.</div>
+    <div id="loupe" hidden>
+      <canvas id="zoom" width="121" height="121"></canvas>
+      <span id="value" role="status"></span>
+    </div>
     <script type="module" src="/src/selector/main.ts"></script>
   </body>
 </html>

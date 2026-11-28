@@ -26,6 +26,24 @@ export interface Settings {
     /** While the button is out, ring it with the current track's progress. */
     progressRing: boolean;
   };
+  /** Text from screen. A tag such as `en-US`; empty uses your Windows languages. */
+  ocr: { language: string };
+  /** What the color picker puts on the clipboard. */
+  colorPicker: { copyAs: "hex" | "rgb" };
+  /**
+   * The last things you copied, to copy again. Off unless you turn it on. It is
+   * kept in memory only, so quitting the app forgets it.
+   */
+  clipboardHistory: { enabled: boolean };
+  /** The focus timer: work, then a break, then it stops. */
+  timer: { focusMinutes: number; breakMinutes: number };
+  /** The Launch list. Downloads and Screenshots are always on it. */
+  launch: {
+    /** More folders, as full paths. Write `\\` for each backslash, or use `/`. */
+    folders: { label: string; path: string }[];
+    /** Up to six apps, files or links, such as `https://example.com`. */
+    favorites: { label: string; target: string }[];
+  };
   capture: {
     /** Where captures are saved. Empty means Pictures\\AssistiveButton. */
     folder: string;
@@ -51,6 +69,14 @@ export const defaultSettings: Settings = {
   },
   menu: { layout: "radial", shortcut: "Ctrl+Alt+B" },
   media: { progressRing: false },
+  ocr: { language: "" },
+  colorPicker: { copyAs: "hex" },
+  clipboardHistory: { enabled: false },
+  timer: { focusMinutes: 25, breakMinutes: 5 },
+  launch: {
+    folders: [],
+    favorites: [],
+  },
   capture: {
     folder: "",
     recording: { systemAudio: true, microphone: false, fps: 30 },

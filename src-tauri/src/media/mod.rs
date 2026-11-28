@@ -2,7 +2,6 @@
 //! (the panel, or the button's progress ring). It sleeps until Windows reports a
 //! change or a command arrives, so nothing is ever polled.
 
-pub mod panel;
 mod session;
 mod volume;
 

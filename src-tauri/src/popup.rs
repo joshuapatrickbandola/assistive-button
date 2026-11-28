@@ -56,12 +56,22 @@ pub fn close_all(app: &AppHandle, kind: &str) {
     }
 }
 
-/// Hidden until its page asks to be shown, which avoids a blank flash.
-pub fn build(app: &AppHandle, kind: &str, focusable: bool) -> tauri::Result<WebviewWindow> {
+fn build(app: &AppHandle, kind: &str, focusable: bool) -> tauri::Result<WebviewWindow> {
+    build_page(app, kind, kind, focusable)
+}
+
+/// A popup of this `kind` showing `<page>.html`. It stays hidden until its page
+/// asks to be shown, which avoids a blank flash.
+pub fn build_page(
+    app: &AppHandle,
+    kind: &str,
+    page: &str,
+    focusable: bool,
+) -> tauri::Result<WebviewWindow> {
     WebviewWindowBuilder::new(
         app,
         label(kind),
-        WebviewUrl::App(format!("{kind}.html").into()),
+        WebviewUrl::App(format!("{page}.html").into()),
     )
     .title(format!("Assistive Button {kind}"))
     .decorations(false)

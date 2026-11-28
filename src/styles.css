@@ -44,6 +44,49 @@ body {
   stroke-width: 2;
 }
 
+/* Lasting states, drawn on the button. Presses pass through. */
+#status {
+  position: fixed;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+#status[hidden],
+#status [hidden] {
+  display: none;
+}
+
+/* The focus timer: the ring empties as the time runs out. */
+#status-arc {
+  stroke: rgb(255 159 10);
+  stroke-width: 3;
+  /* A rounded end would show a dot when nothing is left. */
+  stroke-linecap: butt;
+}
+
+#status-timer.break #status-arc {
+  stroke: rgb(48 209 88);
+}
+
+#status-time {
+  fill: white;
+  font: 600 13px "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+}
+
+/* A red, crossed-out microphone. */
+#status-mic path {
+  stroke: rgb(255 69 58);
+  stroke-width: 2;
+}
+
+#status-mic .slash {
+  stroke-width: 2.5;
+}
+
 /* Follows the system theme. The button itself is always black. */
 :root {
   color-scheme: light dark;
@@ -97,9 +140,22 @@ body {
   animation-delay: 30ms;
 }
 
+/* A switch that is on. */
+.menu-item[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--surface);
+}
+
 .menu-item.active {
   background: var(--surface-active);
   border: 2px solid var(--accent);
+}
+
+/* A selected switch that is on keeps its fill, or its light icon would vanish.
+   The ring then has to differ from the fill. */
+.menu-item.active[aria-checked="true"] {
+  background: var(--accent);
+  border-color: var(--ink);
 }
 
 .menu-item svg {
@@ -116,9 +172,13 @@ body {
   padding: 3px 8px;
   border-radius: 6px;
   font: 12px/16px "Segoe UI", system-ui, sans-serif;
-  white-space: nowrap;
-  /* Keeps the text box at its natural width wherever it is placed. */
+  /* Keeps the text box at its natural width wherever it is placed; a long name
+     wraps so that it can still fit beside the items. */
   width: max-content;
+  max-width: 140px;
+  overflow-wrap: anywhere;
+  /* A label is only for reading: it must never take a click. */
+  pointer-events: none;
 }
 
 .menu.closing {

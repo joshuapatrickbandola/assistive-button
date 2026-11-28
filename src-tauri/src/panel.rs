@@ -1,29 +1,87 @@
-//! The music panel's window: created beside the button when asked for, and
-//! destroyed when closed.
+//! Panels: small windows for things that do not fit in the ring, such as the
+//! music controls. One is open at a time, created beside the button when asked
+//! for and destroyed when closed.
 
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
+use serde::Deserialize;
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WindowEvent};
 
 use crate::edge::{Edge, Point, Rect};
 use crate::stage::Stage;
-use crate::{popup, system};
+use crate::{media, note, popup, system};
 
-/// Logical pixels.
-const SIZE: (f64, f64) = (312.0, 156.0);
 /// Space between the button's centre and the panel: its radius and a gap.
 const FROM_BUTTON: f64 = 24.0 + 10.0;
 /// Space kept to the sides of the work area.
 const MARGIN: f64 = 8.0;
 const LOAD_TIMEOUT: Duration = Duration::from_secs(6);
+/// What the music panel watches the player as.
 const WATCHER: &str = "panel";
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Music,
+    Launch,
+    /// Volume and brightness sliders.
+    Levels,
+    /// The quick note.
+    Note,
+    /// Clipboard history.
+    Clipboard,
+}
+
+impl Kind {
+    /// The page, without its extension.
+    fn page(self) -> &'static str {
+        match self {
+            Kind::Music => "music",
+            Kind::Launch => "launch",
+            Kind::Levels => "levels",
+            Kind::Note => "note",
+            Kind::Clipboard => "clipboard",
+        }
+    }
+
+    /// Width and height in logical pixels. `rows` sizes panels that are lists.
+    fn size(self, rows: u32) -> (f64, f64) {
+        match self {
+            Kind::Music => (312.0, 156.0),
+            // A heading and one line for each row; longer lists scroll.
+            Kind::Launch => (260.0, 44.0 + 36.0 * f64::from(rows.clamp(1, 9))),
+            // A heading and one line for each slider.
+            Kind::Levels => (300.0, 48.0 + 36.0 * f64::from(rows.clamp(1, 2))),
+            Kind::Note => (300.0, 240.0),
+            // Longer histories scroll.
+            Kind::Clipboard => (300.0, 360.0),
+        }
+    }
+
+    /// Starts or stops what the panel needs while it is open.
+    fn set_active(self, app: &AppHandle, active: bool) {
+        match self {
+            // Both follow changes to the volume.
+            Kind::Music | Kind::Levels => media::watch(app, WATCHER, active),
+            // Whatever closed it, what was typed reaches the file.
+            Kind::Note if !active => note::flush(app),
+            Kind::Launch | Kind::Note | Kind::Clipboard => {}
+        }
+    }
+
+    /// Whether clicking elsewhere closes it. The note floats instead, so it can
+    /// be written while reading something else.
+    fn closes_on_focus_loss(self) -> bool {
+        self != Kind::Note
+    }
+}
 
 #[derive(Default)]
 struct Inner {
-    /// Label of the open panel. Events from older windows are ignored.
-    current: Option<String>,
+    /// Label and kind of the open panel. Events from older windows are ignored.
+    current: Option<(String, Kind)>,
     previous_focus: isize,
 }
 
@@ -59,7 +117,11 @@ fn place(center: Point, edge: Edge, size: (i32, i32), area: Rect, scale: f64) ->
     )
 }
 
-fn open_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+fn open_window(
+    app: &AppHandle,
+    kind: Kind,
+    (width, height): (f64, f64),
+) -> tauri::Result<tauri::WebviewWindow> {
     let button = app.state::<Stage>().button_center();
     let center = match button {
         Some(center) => center,
@@ -88,8 +150,9 @@ fn open_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         None => app.primary_monitor()?,
     };
 
-    let window = popup::build(app, popup::PANEL, true)?;
-    window.set_size(LogicalSize::new(SIZE.0, SIZE.1))?;
+    let window = popup::build_page(app, popup::PANEL, kind.page(), true)?;
+    let logical = LogicalSize::new(width, height);
+    window.set_size(logical)?;
     if let Some(monitor) = monitor {
         let bounds = rect(
             monitor.position().x,
@@ -111,13 +174,13 @@ fn open_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
             .min_by_key(|edge| edge.depth(bounds, center))
             .unwrap_or(Edge::Left);
         let size = (
-            (SIZE.0 * scale).round() as i32,
-            (SIZE.1 * scale).round() as i32,
+            (width * scale).round() as i32,
+            (height * scale).round() as i32,
         );
         let (x, y) = place(center, edge, size, work, scale);
         window.set_position(PhysicalPosition::new(x, y))?;
         // Arriving on a monitor with another scale can change the size.
-        window.set_size(LogicalSize::new(SIZE.0, SIZE.1))?;
+        window.set_size(logical)?;
         window.set_position(PhysicalPosition::new(x, y))?;
     }
     Ok(window)
@@ -125,17 +188,17 @@ fn open_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 
 /// Runs off the UI thread: creating windows from it would deadlock.
 #[tauri::command]
-pub async fn media_panel_open(app: AppHandle) -> Result<(), String> {
+pub async fn panel_open(app: AppHandle, kind: Kind, rows: Option<u32>) -> Result<(), String> {
     if app.state::<Panel>().lock().current.is_some() {
         return Ok(());
     }
     let previous_focus = system::foreground_window();
-    // Started first, so the track is usually known by the time the page asks.
-    super::watch(&app, WATCHER, true);
-    let window = match open_window(&app) {
+    // Started first, so the data is usually there by the time the page asks.
+    kind.set_active(&app, true);
+    let window = match open_window(&app, kind, kind.size(rows.unwrap_or(0))) {
         Ok(window) => window,
         Err(error) => {
-            super::watch(&app, WATCHER, false);
+            kind.set_active(&app, false);
             return Err(error.to_string());
         }
     };
@@ -143,7 +206,7 @@ pub async fn media_panel_open(app: AppHandle) -> Result<(), String> {
     {
         let panel = app.state::<Panel>();
         let mut inner = panel.lock();
-        inner.current = Some(label.clone());
+        inner.current = Some((label.clone(), kind));
         inner.previous_focus = previous_focus;
     }
     app.state::<Stage>().set_panel(true);
@@ -153,13 +216,17 @@ pub async fn media_panel_open(app: AppHandle) -> Result<(), String> {
     window.on_window_event(move |event| match event {
         WindowEvent::Destroyed => closed(&handle, &own),
         // Clicking elsewhere or switching apps closes it.
-        WindowEvent::Focused(false) if popup::focus_left_app(&handle) => close(&handle, false),
+        WindowEvent::Focused(false)
+            if kind.closes_on_focus_loss() && popup::focus_left_app(&handle) =>
+        {
+            close(&handle, false)
+        }
         _ => {}
     });
     thread::spawn(move || {
         thread::sleep(LOAD_TIMEOUT);
         if !window.is_visible().unwrap_or(true) {
-            eprintln!("the music panel did not load");
+            eprintln!("a panel did not load");
             let _ = window.destroy();
         }
     });
@@ -168,15 +235,19 @@ pub async fn media_panel_open(app: AppHandle) -> Result<(), String> {
 
 /// The window with this label has gone, however that happened.
 fn closed(app: &AppHandle, label: &str) {
-    {
+    let kind = {
         let panel = app.state::<Panel>();
         let mut inner = panel.lock();
-        if inner.current.as_deref() != Some(label) {
-            return;
+        match &inner.current {
+            Some((current, kind)) if current == label => {
+                let kind = *kind;
+                inner.current = None;
+                kind
+            }
+            _ => return,
         }
-        inner.current = None;
-    }
-    super::watch(app, WATCHER, false);
+    };
+    kind.set_active(app, false);
     app.state::<Stage>().set_panel(false);
 }
 
@@ -186,7 +257,7 @@ pub fn close(app: &AppHandle, restore: bool) {
     let (label, previous) = {
         let panel = app.state::<Panel>();
         let inner = panel.lock();
-        let Some(label) = inner.current.clone() else {
+        let Some((label, _)) = inner.current.clone() else {
             return;
         };
         (label, inner.previous_focus)
@@ -200,10 +271,11 @@ pub fn close(app: &AppHandle, restore: bool) {
     closed(app, &label);
 }
 
-/// Closes the panel, for Escape or its close button.
+/// Closes the panel, for Escape or its close button. `restore` is false when
+/// something else is about to take the keyboard, such as an app just opened.
 #[tauri::command]
-pub fn media_panel_close(app: AppHandle) {
-    close(&app, true);
+pub fn panel_close(app: AppHandle, restore: Option<bool>) {
+    close(&app, restore.unwrap_or(true));
 }
 
 #[cfg(test)]

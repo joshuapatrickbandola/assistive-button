@@ -1,5 +1,15 @@
-/** Picks a region on the frozen frame of one monitor. */
+/** Picks a region, or one pixel's colour, on the frozen frame of one monitor. */
 import { invoke } from "@tauri-apps/api/core";
+import { pickColor } from "./loupe";
+
+type Purpose = "screenshot" | "recording" | "color" | "text";
+
+const HINTS: Record<Purpose, string> = {
+  screenshot: "Drag to select a region. Press Esc to cancel.",
+  recording: "Drag to select the area to record. Press Esc to cancel.",
+  text: "Drag around the text to copy. Press Esc to cancel.",
+  color: "Click a pixel to copy its colour. Arrow keys fine-tune, Enter picks, Esc cancels.",
+};
 
 /** Smaller selections are treated as a stray click. */
 const MINIMUM = 4;
@@ -23,16 +33,20 @@ async function main() {
     finish(null);
   });
 
-  if (await invoke<boolean>("selector_is_recording")) {
-    document.querySelector("#hint")!.textContent =
-      "Drag to select the area to record. Press Esc to cancel.";
-  }
+  const purpose = await invoke<Purpose>("selector_purpose");
+  document.querySelector("#hint")!.textContent = HINTS[purpose];
   const data = await invoke<ArrayBuffer>("selector_image");
   const [width, height] = new Uint32Array(data, 0, 2);
   canvas.width = width;
   canvas.height = height;
   const pixels = new Uint8ClampedArray(data, 8);
   canvas.getContext("2d")!.putImageData(new ImageData(pixels, width, height), 0, 0);
+
+  if (purpose === "color") {
+    pickColor({ data: pixels, width, height }, finish);
+    await invoke("popup_ready");
+    return;
+  }
 
   let start: { x: number; y: number } | null = null;
   /** The selection in frame pixels, whatever the display scaling. */

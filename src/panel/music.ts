@@ -2,9 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Snapshot } from "./types";
-
-/** After the slider moves, older reports are ignored for this long. */
-const SLIDER_SETTLE_MS = 400;
+import { volumeControls } from "./volume";
 
 const element = <T extends Element = HTMLElement>(id: string) =>
   document.querySelector(`#${id}`) as unknown as T;
@@ -17,15 +15,10 @@ async function main() {
   const toggle = element<HTMLButtonElement>("toggle");
   const previous = element<HTMLButtonElement>("previous");
   const next = element<HTMLButtonElement>("next");
-  const mute = element<HTMLButtonElement>("mute");
-  const slider = element<HTMLInputElement>("volume");
-  const level = element<HTMLOutputElement>("level");
+  const showVolume = volumeControls();
 
   let artKey: string | null = null;
   let artUrl = "";
-  let sliderHeld = false;
-  // Never moved: the first report must always show, however soon it arrives.
-  let sliderMovedAt = -Infinity;
 
   const showArt = async (key: string | null) => {
     if (key === artKey) return;
@@ -40,10 +33,6 @@ async function main() {
     cover.src = artUrl;
   };
   cover.addEventListener("load", () => (cover.hidden = false));
-
-  const showLevel = (percent: number) => {
-    level.textContent = `${percent}%`;
-  };
 
   const render = ({ track, volume }: Snapshot) => {
     // Titles come from other apps: only ever set as text.
@@ -61,39 +50,15 @@ async function main() {
     element("play-icon").toggleAttribute("hidden", playing);
     element("pause-icon").toggleAttribute("hidden", !playing);
     toggle.setAttribute("aria-label", playing ? "Pause" : "Play");
-
-    slider.disabled = mute.disabled = !volume;
-    if (!volume) return;
-    mute.setAttribute("aria-pressed", String(volume.muted));
-    mute.setAttribute("aria-label", volume.muted ? "Unmute" : "Mute");
-    // Not while the user is moving it, or the thumb would jump back.
-    if (!sliderHeld && performance.now() - sliderMovedAt > SLIDER_SETTLE_MS) {
-      const percent = Math.round(volume.level * 100);
-      slider.value = String(percent);
-      showLevel(percent);
-    }
+    showVolume(volume);
   };
 
   const command = (name: string) => void invoke("media_command", { command: name });
   toggle.addEventListener("click", () => command("toggle"));
   previous.addEventListener("click", () => command("previous"));
   next.addEventListener("click", () => command("next"));
-  mute.addEventListener("click", () => {
-    const muted = mute.getAttribute("aria-pressed") !== "true";
-    void invoke("media_set_muted", { muted });
-  });
 
-  slider.addEventListener("input", () => {
-    sliderMovedAt = performance.now();
-    showLevel(slider.valueAsNumber);
-    void invoke("media_set_volume", { level: slider.valueAsNumber / 100 });
-  });
-  slider.addEventListener("pointerdown", () => (sliderHeld = true));
-  for (const type of ["pointerup", "pointercancel"]) {
-    window.addEventListener(type, () => (sliderHeld = false));
-  }
-
-  const close = () => void invoke("media_panel_close");
+  const close = () => void invoke("panel_close");
   element("close").addEventListener("click", close);
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") close();

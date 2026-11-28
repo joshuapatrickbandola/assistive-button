@@ -26,8 +26,9 @@ const SNAP: Duration = Duration::from_millis(200);
 const FRAME: Duration = Duration::from_millis(15);
 /// How long the menu takes to fade before its area stops taking clicks.
 const MENU_FADE: Duration = Duration::from_millis(130);
-/// Room the open menu needs beyond the button's centre (logical px).
-const MENU_REACH: f64 = 124.0;
+/// Room the open menu needs beyond the button's centre (logical px): the widest
+/// ring, then a label beside its outermost item.
+const MENU_REACH: f64 = 270.0;
 /// How long to wait for the renderer before carrying on without it.
 const SCENE_TIMEOUT: Duration = Duration::from_millis(1500);
 
@@ -627,6 +628,22 @@ impl Controller {
             self.close_menu(false, now, &mut effects);
         }
         self.update_absorb_timer(now);
+        effects
+    }
+
+    /// A lasting state, such as a muted microphone, began or ended. While any is
+    /// on the button stays out, and a hidden one comes out to show it. Clicking
+    /// still opens the menu.
+    pub fn set_live(&mut self, reason: &str, active: bool, now: Instant) -> Vec<Effect> {
+        let mut effects = self.set_hold(reason, active, now);
+        if active
+            && matches!(
+                self.state,
+                State::Hidden | State::Leaving { .. } | State::Bump(_)
+            )
+        {
+            self.pop_out(false, now, &mut effects);
+        }
         effects
     }
 
@@ -1373,8 +1390,8 @@ mod tests {
         assert_eq!(
             moved,
             vec![Effect::Frame {
-                origin: (-224, 600 - 224),
-                side: 448
+                origin: (-370, 600 - 370),
+                side: 740
             }]
         );
         let left = sim.to((60, 600));
@@ -1424,16 +1441,16 @@ mod tests {
         // The drawing keeps its place on the canvas, and so does the button
         // on screen: window origin + canvas centre + offset == cursor.
         assert!(effects.contains(&Effect::Frame {
-            origin: (45 - 224 - 45, 505 - 224 - 5),
-            side: 448
+            origin: (45 - 370 - 45, 505 - 370 - 5),
+            side: 740
         }));
         // Dragging continues in the same gesture.
         let effects = sim.to((900, 400));
         assert_eq!(
             effects,
             vec![Effect::Frame {
-                origin: (900 - 224 - 45, 400 - 224 - 5),
-                side: 448
+                origin: (900 - 370 - 45, 400 - 370 - 5),
+                side: 740
             }]
         );
         sim.controller.button_up((900, 400), sim.now);
@@ -1650,6 +1667,39 @@ mod tests {
         effects.extend(sim.to((500, 400)));
         let closes = effects.iter().filter(|&e| *e == Effect::ClosePanel).count();
         assert_eq!(closes, 1);
+    }
+
+    #[test]
+    fn a_live_state_keeps_the_button_out_and_the_menu_usable() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.to((600, 600));
+        sim.controller.set_live("mic", true, sim.now);
+        assert!(sim.wait(600_000).is_empty());
+        sim.click();
+        assert!(sim.menu_is_open());
+        sim.controller.dismiss_menu(true, sim.now);
+        sim.controller.set_live("mic", false, sim.now);
+        sim.to((600, 600));
+        sim.wait(130);
+        assert!(sim.wait(2869).is_empty());
+        assert!(!sim.wait(1).is_empty());
+    }
+
+    #[test]
+    fn a_live_state_brings_a_hidden_button_out_without_the_menu() {
+        let mut sim = Sim::new();
+        sim.to((300, 500));
+        let effects = sim.controller.set_live("mic", true, sim.now);
+        assert!(effects.contains(&Effect::Show));
+        let id = scene_id(&effects);
+        sim.controller.scene_done(id, sim.now);
+        sim.wait(210);
+        assert!(!sim.menu_is_open());
+        assert!(sim.wait(600_000).is_empty());
+        // Ending a state never brings the button out.
+        let mut idle = Sim::new();
+        assert!(idle.controller.set_live("mic", false, idle.now).is_empty());
     }
 
     #[test]

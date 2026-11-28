@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { availableActions } from "./actions";
+import { type LiveStatus, StatusIndicator } from "./indicators/status";
 import { Director, type Scene } from "./liquid/director";
 import { ActionMenu, type MenuRequest } from "./menu/menu";
 import { RecordingIndicator } from "./recording/indicator";
@@ -31,6 +33,12 @@ async function main() {
   const menu = new ActionMenu(document.querySelector<HTMLDivElement>("#menu")!, {
     setShapes: (shapes) => void invoke("stage_menu_shapes", { shapes }),
     dismiss: () => void invoke("stage_menu_close", { restore: true }),
+    openList: (group) => {
+      window.setTimeout(async () => {
+        const rows = (await availableActions()).filter((a) => a.group === group.id).length;
+        await invoke("panel_open", { kind: group.id, rows });
+      }, ACTION_DELAY_MS);
+    },
     run: (action) => {
       window.setTimeout(() => {
         // The button pulses to confirm the choice.
@@ -54,11 +62,30 @@ async function main() {
     : null;
   if (ring) await listen<Snapshot>("media", ({ payload }) => ring.update(payload));
 
+  const status = new StatusIndicator(
+    document.querySelector<SVGSVGElement>("#status")!,
+    settings.button.size,
+  );
+  // The timer and the recording each take the music ring's place.
+  let recordingNow = false;
+  let timing = false;
+  const applyStatus = (live: LiveStatus) => {
+    timing = live.timer !== null;
+    ring?.suppress(recordingNow || timing);
+    status.update(live);
+  };
+  await listen<LiveStatus>("status", ({ payload }) => applyStatus(payload));
+  applyStatus(await invoke<LiveStatus>("live_status"));
+
   await listen<BackendScene>("scene", ({ payload }) => {
+    status.follow(payload);
     // The ring belongs to a button that is out, not to a bump or a goodbye.
     if (payload.kind === "free") ring?.show(payload.dx, payload.dy);
     else if (["bump", "retract", "absorb", "clear"].includes(payload.kind)) ring?.hide();
-    else if (payload.kind === "recording") ring?.suppress(payload.active);
+    else if (payload.kind === "recording") {
+      recordingNow = payload.active;
+      ring?.suppress(recordingNow || timing);
+    }
 
     if (payload.kind === "menu-open") void menu.open(payload);
     else if (payload.kind === "menu-close") menu.close();
@@ -80,6 +107,10 @@ async function main() {
     if (event.button === 0) void invoke("stage_press");
   });
   window.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  await invoke("clipboard_set_enabled", { enabled: settings.clipboardHistory.enabled }).catch(
+    (error) => console.warn(error),
+  );
 
   const configure = () =>
     invoke("stage_init", {

@@ -2,21 +2,26 @@
 
 use tauri::WebviewWindow;
 
-#[cfg(windows)]
-type Callback = Box<dyn Fn()>;
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Event {
+    /// Monitors, scaling or the work area changed.
+    Display,
+    /// Something was copied. Sent only while the window listens for it.
+    Clipboard,
+}
 
-/// Calls `on_display_changed` when monitors, scaling or the work area change. It
-/// runs inside the window procedure, so it must not move the window itself.
 #[cfg(windows)]
-pub fn install(
-    window: &WebviewWindow,
-    on_display_changed: impl Fn() + 'static,
-) -> tauri::Result<()> {
+type Callback = Box<dyn Fn(Event)>;
+
+/// Calls `on_event` for those messages. It runs inside the window procedure, so
+/// it must return quickly and not move the window itself.
+#[cfg(windows)]
+pub fn install(window: &WebviewWindow, on_event: impl Fn(Event) + 'static) -> tauri::Result<()> {
     use windows::Win32::UI::Shell::SetWindowSubclass;
 
     let hwnd = window.hwnd()?;
     // Installed once and needed for as long as the app runs, so never freed.
-    let callback: *mut Callback = Box::into_raw(Box::new(Box::new(on_display_changed)));
+    let callback: *mut Callback = Box::into_raw(Box::new(Box::new(on_event)));
     // SAFETY: called on the thread that owns the window; `subclass` has the
     // required signature, and its data pointer stays valid for the app's life.
     unsafe {
@@ -36,7 +41,7 @@ unsafe extern "system" fn subclass(
 ) -> windows::Win32::Foundation::LRESULT {
     use windows::Win32::UI::Shell::DefSubclassProc;
     use windows::Win32::UI::WindowsAndMessaging::{
-        SPI_SETWORKAREA, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE,
+        SPI_SETWORKAREA, WM_CLIPBOARDUPDATE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE,
     };
 
     // SAFETY: forwards the unmodified message to the rest of the chain. `data` is
@@ -45,17 +50,21 @@ unsafe extern "system" fn subclass(
         let result = DefSubclassProc(hwnd, message, wparam, lparam);
         let work_area_changed =
             message == WM_SETTINGCHANGE && wparam.0 == SPI_SETWORKAREA.0 as usize;
-        if work_area_changed || matches!(message, WM_DISPLAYCHANGE | WM_DPICHANGED) {
-            (*(data as *const Callback))();
+        let event = if work_area_changed || matches!(message, WM_DISPLAYCHANGE | WM_DPICHANGED) {
+            Some(Event::Display)
+        } else if message == WM_CLIPBOARDUPDATE {
+            Some(Event::Clipboard)
+        } else {
+            None
+        };
+        if let Some(event) = event {
+            (*(data as *const Callback))(event);
         }
         result
     }
 }
 
 #[cfg(not(windows))]
-pub fn install(
-    _window: &WebviewWindow,
-    _on_display_changed: impl Fn() + 'static,
-) -> tauri::Result<()> {
+pub fn install(_window: &WebviewWindow, _on_event: impl Fn(Event) + 'static) -> tauri::Result<()> {
     Ok(())
 }

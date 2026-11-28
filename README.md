@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 4 (music controls). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 5 (quick actions). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -31,6 +31,81 @@ Click the button, or press `Ctrl+Alt+B` anywhere. If the button is hidden, the s
 | `Esc` | Close the menu |
 
 The menu also closes when you choose an action, click the button again, drag it, click elsewhere or switch apps. The button stays out while the menu is open. The app takes keyboard focus only while the menu is open, and gives it back when you close it from the keyboard or the menu. The menu follows the system's light or dark theme.
+
+## Menu groups
+
+| Item | Holds |
+|---|---|
+| **Capture** | Region and full-screen screenshots and recordings |
+| **Tools** | Text from screen, color picker, quick note, focus timer, clipboard history (when turned on) |
+| **System** | Volume and brightness, mute microphone, keep awake, dark mode, show desktop, lock screen |
+| **Launch** | A list of folders and your favorites |
+| **Music** | The music panel |
+
+Choosing a group fans its actions out in place of the first ring. **Back**, `Esc` or `Backspace` returns, and `Esc` again closes the menu. A group with nothing available is hidden.
+
+### Text from screen
+
+Drag around some text on the frozen screen and it is copied. It uses the text recognition built into Windows, which works offline; nothing leaves your computer. It reads your Windows languages. To read another installed one, set `ocr.language` in `src/settings.ts` to its tag, such as `ko`. Recognition can make mistakes, so check what you paste. If nothing is found, the clipboard is left as it was. The popup shows the start of the copied text.
+
+### Color picker
+
+The screen freezes, undimmed, with a magnifier beside the pointer showing the pixel's color. Click to copy it. Arrow keys move one pixel (10 with `Shift`), `Enter` picks and `Esc` cancels. `colorPicker.copyAs` chooses `"hex"` (`#12C896`) or `"rgb"`; the popup shows both. Both screen tools work on the button's monitor.
+
+### Quick note
+
+A small floating note beside the button that saves as you type. Unlike the other panels it stays open when you click elsewhere. Close it with `Esc`, its close button, or the Assistive Button. While it is open the button stays out and clicking it closes the note, so close the note to use the menu.
+
+The note is **unencrypted** plain text in `%APPDATA%\com.assistivebutton.app\quick-note.txt`. Do not keep passwords in it. If the file cannot be read, the panel says so and leaves it untouched. Closing the panel saves it; if the app is killed within half a second of typing, those last characters can be lost.
+
+### Focus timer
+
+**Tools > Focus timer** starts 25 minutes of focus, followed by a 5-minute break. Choose it again to stop. While it runs, the button stays out with a ring that empties (orange for focus, green for the break) and the minutes left, or seconds in the last minute. When each part ends, the Windows notification sound plays and a notice appears. It is the app's own popup, not a Windows notification.
+
+Lengths are set by `timer.focusMinutes` and `timer.breakMinutes` in `src/settings.ts` (0.1 to 180). Quitting the app ends the timer.
+
+### Clipboard history
+
+**Off by default.** To turn it on, set `clipboardHistory: { enabled: true }` in `src/settings.ts` (in the defaults near the bottom of the file) and restart the app. **Tools > Clipboard history** then lists the last 20 things you copied, newest first. Choose one to copy it again; the list closes and your app gets the keyboard back, ready to paste. **Clear all** empties the list and leaves the clipboard as it is.
+
+- **It is kept in memory only.** The history is never written to a file, and quitting the app forgets it. (Windows itself can move any app's memory to its page or hibernation file.)
+- It starts empty: only what is copied while the app is running and the setting is on is listed. That includes the screenshots, colors and text this app copies.
+- **Apps can keep a copy out of it.** Anything marked with `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` set to 0, or `Clipboard Viewer Ignore` is never read. Many password managers add these marks, but **not every app does, so a password or other secret can still appear in the list.** Use Clear all, or leave the feature off, if that matters.
+- It keeps text and pictures, not files. Text is kept without formatting, and when a copy holds both text and a picture, only the text is kept.
+- Text over 200 KB is skipped. So are pictures over 16 megapixels, or over 10 MB once compressed. All pictures together are limited to 40 MB; the oldest make way.
+- Arrow keys move through the list, `Enter` copies and `Esc` closes. It also closes when you click elsewhere.
+
+This is separate from the Windows clipboard history (`Win+V`) and does not change it.
+
+### System
+
+- **Volume and brightness** opens a panel with the Windows output volume and, on screens that support it (usually only built-in ones), brightness from 5% to 100%. The brightness slider does not follow changes made elsewhere while the panel is open.
+- **Mute microphone** mutes the default microphones for every app. While muted, the button stays out and shows a crossed-out microphone; its menu still works. The indicator covers mutes made here: if you mute some other way, nothing appears. It clears if another app or Windows unmutes. If Windows switches to a microphone that is not muted, it clears and a notice tells you.
+  **Quitting the app does not unmute.** It does not see a hardware mute button or an app's own mute unless they change the Windows setting.
+- **Keep awake** stops the computer sleeping and the screen turning off until you switch it off or quit the app. It uses more battery.
+- **Dark mode** switches the Windows setting for both apps and the taskbar.
+- **Show desktop** minimizes everything; choose it again to bring the windows back.
+- **Lock screen** locks Windows.
+
+Switches are highlighted while on. None of these needs administrator rights.
+
+While the screen is being recorded, the recording ring replaces the timer and microphone indicators. A notice that appears during a recording will be in the video.
+
+### Launch
+
+The list has **Downloads** and **Screenshots**, then what you add under `launch` in `src/settings.ts`:
+
+```ts
+launch: {
+  folders: [{ label: "Projects", path: "C:/Users/you/Projects" }],
+  favorites: [
+    { label: "Notepad", target: "C:/Windows/notepad.exe" },
+    { label: "Example", target: "https://example.com" },
+  ],
+},
+```
+
+Use full paths (environment variables such as `%USERPROFILE%` are not expanded), with `/` or doubled backslashes. Up to six favorites are shown. Items open as if double-clicked, with no arguments, so only add things you trust. If one cannot be opened, the list says why.
 
 ## Screenshots
 
@@ -94,15 +169,16 @@ import type { Action } from "./types";
 export const example: Action = {
   id: "example",
   label: "Example",
+  group: "system", // an id from groups.ts; leave out for the first ring
   icon: '<circle cx="12" cy="12" r="8"/>', // inner markup of a 24x24 stroked SVG
   run: async () => console.log("ran"),
   isAvailable: async () => true, // false hides it
 };
 ```
 
-2. Add it to the list in `src/actions/index.ts`. The list's order is the menu's order.
+2. Add it to the list in `src/actions/index.ts`. Within a group, the list's order is the menu's order. Groups, and their order, are in `src/actions/groups.ts`. A switch can also provide `isActive()`.
 
-The radial menu fits about five to seven actions, depending on the space around the button. Beyond that they crowd together; a grid layout will be needed before then.
+A ring holds up to seven buttons, counting Back, so a ring group holds up to six actions. Where there is little room, such as near a corner, items alternate between two distances. A group with `style: "list"` opens as a list instead.
 
 ## Run, build, configure
 
@@ -110,7 +186,7 @@ The radial menu fits about five to seven actions, depending on the space around 
 npm install
 npm run tauri dev      # run in development
 npm run tauri build    # produce the installer
-npm test               # layout and progress tests (Node 22.18 or newer)
+npm test               # interface logic tests (Node 22.18 or newer)
 cd src-tauri && cargo test --lib   # backend tests
 ```
 
@@ -133,7 +209,7 @@ The 3-second timer restarts while the button is hovered or dragged, and does not
 
 ## Permissions and privacy
 
-No admin rights are needed. To find the screen edges, the app uses a low-level mouse hook (`WH_MOUSE_LL`). It only observes the pointer position and button presses; nothing is changed, stored or sent. Some security software is wary of such hooks.
+No admin rights are needed. The app sends nothing over the network itself; links in your Launch list open in your browser. [Clipboard history](#clipboard-history) is off unless you turn it on, and the [quick note](#quick-note) is saved unencrypted. To find the screen edges, the app uses a low-level mouse hook (`WH_MOUSE_LL`). It only observes the pointer position and button presses; nothing is changed, stored or sent. Some security software is wary of such hooks.
 
 ## Project layout
 
@@ -141,20 +217,35 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `src/liquid/` WebGL renderer, springs and animation of each scene
   - `src/actions/` one file per action, registered in `src/actions/index.ts`
   - `src/menu/` radial menu and its layout (tests in `tests/`)
-  - `src/selector/`, `src/toast/` the region selector and the popup after a capture
+  - `src/selector/`, `src/toast/` the screen selector (with the color magnifier) and the popup
   - `src/recording/` the indicator drawn on the button
-  - `src/panel/` the music panel; `src/media/` the progress ring
+  - `src/panel/` the music, launch, volume and brightness, quick note and clipboard history panels; `src/media/` the progress ring
+  - `src/indicators/` the timer and microphone indicators
   - `src/settings.ts` settings module
 - `src-tauri/src/` Rust backend
   - `controller.rs` the button's behaviour, as a testable state machine
   - `edge.rs` edge, corner, taskbar and multi-monitor rules
   - `cursor.rs` mouse hook; `stage.rs` runs the controller and drives the window
   - `shape.rs` which parts of the window accept clicks
-  - `capture/` screenshots and recording (`record.rs`, `audio.rs`, `mixer.rs`)
-  - `media/` media controls, volume and the panel's window
-  - `popup.rs` the short-lived windows
+  - `capture/` screenshots, recording (`record.rs`, `audio.rs`, `mixer.rs`), `ocr.rs` and `color.rs`
+  - `note.rs` saving the quick note
+  - `clipboard/` the clipboard history, off by default
+  - `media/` media controls and volume
+  - `panel.rs`, `popup.rs` the panel and other short-lived windows
+  - `power.rs`, `brightness.rs`, `mic.rs`, `launch.rs` the system and launch actions
+  - `timer.rs` the focus timer; `live.rs` states that keep the button out
 
 ## Changelog
+
+### Phase 5: quick actions
+- The menu is grouped: Capture, Tools, System, Launch and Music.
+- Keep awake, dark mode, show desktop and lock screen.
+- A Launch list with folders and up to six favorites.
+- Volume and brightness sliders, microphone mute and a focus timer.
+- Text from screen, a color picker and a floating quick note.
+- Clipboard history, off by default and kept in memory only.
+- Fixed: a menu label could cover the button it named and block clicking it. Labels now sit beside their buttons and never take clicks. This needs a larger overlay window, about 9 MB more memory.
+- Fixed: failure notices showed buttons for opening a file.
 
 ### Phase 4: music controls
 - A music panel with the current track, cover art, playback controls and the Windows volume.
