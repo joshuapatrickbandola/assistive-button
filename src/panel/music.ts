@@ -93,7 +93,7 @@ async function main() {
     window.addEventListener(type, () => (sliderHeld = false));
   }
 
-  const close = () => void invoke("media_panel_close");
+  const close = () => void invoke("panel_close");
   element("close").addEventListener("click", close);
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") close();

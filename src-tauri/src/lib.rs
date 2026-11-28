@@ -4,6 +4,7 @@ mod cursor;
 mod edge;
 mod hook;
 mod media;
+mod panel;
 mod popup;
 mod shape;
 mod shortcut;
@@ -24,8 +25,8 @@ pub fn run() {
             shortcut::set_shortcut,
             stage::stage_menu_shapes,
             stage::stage_menu_close,
-            media::panel::media_panel_open,
-            media::panel::media_panel_close,
+            panel::panel_open,
+            panel::panel_close,
             media::media_watch_ring,
             media::media_state,
             media::media_art,
@@ -44,7 +45,7 @@ pub fn run() {
         ])
         .manage(capture::Captures::default())
         .manage(media::Media::default())
-        .manage(media::panel::Panel::default())
+        .manage(panel::Panel::default())
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
             let window = app

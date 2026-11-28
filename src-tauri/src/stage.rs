@@ -271,7 +271,7 @@ fn perform(window: &WebviewWindow, effect: Effect) -> tauri::Result<()> {
         Effect::Interaction(interaction) => shape::apply(window, interaction),
         Effect::Focus(focus) => apply_focus(window, focus),
         Effect::ClosePanel => {
-            crate::media::panel::close(window.app_handle(), true);
+            crate::panel::close(window.app_handle(), true);
             Ok(())
         }
         Effect::StopRecording => {
