@@ -1,5 +1,6 @@
 mod brightness;
 mod capture;
+mod clipboard;
 mod controller;
 mod cursor;
 mod edge;
