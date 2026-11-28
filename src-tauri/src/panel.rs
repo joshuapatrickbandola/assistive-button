@@ -11,7 +11,7 @@ use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WindowEvent};
 
 use crate::edge::{Edge, Point, Rect};
 use crate::stage::Stage;
-use crate::{media, popup, system};
+use crate::{media, note, popup, system};
 
 /// Space between the button's centre and the panel: its radius and a gap.
 const FROM_BUTTON: f64 = 24.0 + 10.0;
@@ -28,6 +28,8 @@ pub enum Kind {
     Launch,
     /// Volume and brightness sliders.
     Levels,
+    /// The quick note.
+    Note,
 }
 
 impl Kind {
@@ -37,6 +39,7 @@ impl Kind {
             Kind::Music => "music",
             Kind::Launch => "launch",
             Kind::Levels => "levels",
+            Kind::Note => "note",
         }
     }
 
@@ -48,6 +51,7 @@ impl Kind {
             Kind::Launch => (260.0, 44.0 + 36.0 * f64::from(rows.clamp(1, 9))),
             // A heading and one line for each slider.
             Kind::Levels => (300.0, 48.0 + 36.0 * f64::from(rows.clamp(1, 2))),
+            Kind::Note => (300.0, 240.0),
         }
     }
 
@@ -56,8 +60,16 @@ impl Kind {
         match self {
             // Both follow changes to the volume.
             Kind::Music | Kind::Levels => media::watch(app, WATCHER, active),
-            Kind::Launch => {}
+            // Whatever closed it, what was typed reaches the file.
+            Kind::Note if !active => note::flush(app),
+            Kind::Launch | Kind::Note => {}
         }
+    }
+
+    /// Whether clicking elsewhere closes it. The note floats instead, so it can
+    /// be written while reading something else.
+    fn closes_on_focus_loss(self) -> bool {
+        self != Kind::Note
     }
 }
 
@@ -199,7 +211,11 @@ pub async fn panel_open(app: AppHandle, kind: Kind, rows: Option<u32>) -> Result
     window.on_window_event(move |event| match event {
         WindowEvent::Destroyed => closed(&handle, &own),
         // Clicking elsewhere or switching apps closes it.
-        WindowEvent::Focused(false) if popup::focus_left_app(&handle) => close(&handle, false),
+        WindowEvent::Focused(false)
+            if kind.closes_on_focus_loss() && popup::focus_left_app(&handle) =>
+        {
+            close(&handle, false)
+        }
         _ => {}
     });
     thread::spawn(move || {

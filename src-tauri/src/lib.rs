@@ -8,6 +8,7 @@ mod launch;
 mod live;
 mod media;
 mod mic;
+mod note;
 mod panel;
 mod popup;
 mod power;
@@ -47,6 +48,8 @@ pub fn run() {
             mic::mic_set_muted,
             timer::timer_active,
             timer::timer_toggle,
+            note::note_load,
+            note::note_update,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,
@@ -73,6 +76,7 @@ pub fn run() {
         .manage(live::Live::default())
         .manage(mic::Mic::default())
         .manage(timer::Timer::default())
+        .manage(note::Note::default())
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
             let window = app

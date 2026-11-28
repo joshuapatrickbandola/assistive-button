@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Quick note</title>
+    <link rel="stylesheet" href="/src/panel/base.css" />
+    <link rel="stylesheet" href="/src/panel/note.css" />
+  </head>
+  <body>
+    <main aria-label="Quick note">
+      <header>
+        <h1>Quick note</h1>
+        <span id="state" role="status"></span>
+        <button id="close" type="button" aria-label="Close">×</button>
+      </header>
+      <textarea id="text" aria-label="Note" placeholder="Type here. It saves itself." spellcheck="false" disabled></textarea>
+    </main>
+    <script type="module" src="/src/panel/note.ts"></script>
+  </body>
+</html>

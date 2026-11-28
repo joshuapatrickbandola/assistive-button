@@ -9,6 +9,7 @@ import { micMute } from "./mic-mute";
 import { music } from "./music";
 import { openDownloads } from "./open-downloads";
 import { openScreenshots } from "./open-screenshots";
+import { quickNote } from "./quick-note";
 import { recordRegion } from "./record-region";
 import { recordScreen } from "./record-screen";
 import { screenshotFull } from "./screenshot-full";
@@ -28,6 +29,7 @@ export const actions: Action[] = [
   recordScreen,
   textFromScreen,
   colorPicker,
+  quickNote,
   focusTimer,
   levels,
   micMute,
