@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 4 (music controls). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 5 in progress (quick actions, stage 1 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -31,6 +31,42 @@ Click the button, or press `Ctrl+Alt+B` anywhere. If the button is hidden, the s
 | `Esc` | Close the menu |
 
 The menu also closes when you choose an action, click the button again, drag it, click elsewhere or switch apps. The button stays out while the menu is open. The app takes keyboard focus only while the menu is open, and gives it back when you close it from the keyboard or the menu. The menu follows the system's light or dark theme.
+
+## Menu groups
+
+| Item | Holds |
+|---|---|
+| **Capture** | Region and full-screen screenshots and recordings |
+| **System** | Keep awake, dark mode, show desktop, lock screen |
+| **Launch** | A list of folders and your favorites |
+| **Music** | The music panel |
+
+Choosing a group fans its actions out in place of the first ring. **Back**, `Esc` or `Backspace` returns, and `Esc` again closes the menu. A group with nothing available is hidden.
+
+### System
+
+- **Keep awake** stops the computer sleeping and the screen turning off until you switch it off or quit the app. It uses more battery.
+- **Dark mode** switches the Windows setting for both apps and the taskbar.
+- **Show desktop** minimizes everything; choose it again to bring the windows back.
+- **Lock screen** locks Windows.
+
+Switches are highlighted while on. None of these needs administrator rights.
+
+### Launch
+
+The list has **Downloads** and **Screenshots**, then what you add under `launch` in `src/settings.ts`:
+
+```ts
+launch: {
+  folders: [{ label: "Projects", path: "C:/Users/you/Projects" }],
+  favorites: [
+    { label: "Notepad", target: "C:/Windows/notepad.exe" },
+    { label: "Example", target: "https://example.com" },
+  ],
+},
+```
+
+Use full paths (environment variables such as `%USERPROFILE%` are not expanded), with `/` or doubled backslashes. Up to six favorites are shown. Items open as if double-clicked, with no arguments, so only add things you trust. If one cannot be opened, the list says why.
 
 ## Screenshots
 
@@ -94,15 +130,16 @@ import type { Action } from "./types";
 export const example: Action = {
   id: "example",
   label: "Example",
+  group: "system", // an id from groups.ts; leave out for the first ring
   icon: '<circle cx="12" cy="12" r="8"/>', // inner markup of a 24x24 stroked SVG
   run: async () => console.log("ran"),
   isAvailable: async () => true, // false hides it
 };
 ```
 
-2. Add it to the list in `src/actions/index.ts`. The list's order is the menu's order.
+2. Add it to the list in `src/actions/index.ts`. Within a group, the list's order is the menu's order. Groups, and their order, are in `src/actions/groups.ts`. A switch can also provide `isActive()`.
 
-The radial menu fits about five to seven actions, depending on the space around the button. Beyond that they crowd together; a grid layout will be needed before then.
+A ring holds up to seven buttons, counting Back, so a ring group holds six actions comfortably. Where there is little room, such as near a corner, items alternate between two distances. A group with `style: "list"` opens as a list instead.
 
 ## Run, build, configure
 
@@ -143,7 +180,7 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `src/menu/` radial menu and its layout (tests in `tests/`)
   - `src/selector/`, `src/toast/` the region selector and the popup after a capture
   - `src/recording/` the indicator drawn on the button
-  - `src/panel/` the music panel; `src/media/` the progress ring
+  - `src/panel/` the music and launch panels; `src/media/` the progress ring
   - `src/settings.ts` settings module
 - `src-tauri/src/` Rust backend
   - `controller.rs` the button's behaviour, as a testable state machine
@@ -151,10 +188,16 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `cursor.rs` mouse hook; `stage.rs` runs the controller and drives the window
   - `shape.rs` which parts of the window accept clicks
   - `capture/` screenshots and recording (`record.rs`, `audio.rs`, `mixer.rs`)
-  - `media/` media controls, volume and the panel's window
-  - `popup.rs` the short-lived windows
+  - `media/` media controls and volume
+  - `panel.rs`, `popup.rs` the panel and other short-lived windows
+  - `power.rs`, `launch.rs` the system and launch actions
 
 ## Changelog
+
+### Phase 5: quick actions (in progress)
+- The menu is grouped: Capture, System, Launch and Music.
+- Keep awake, dark mode, show desktop and lock screen.
+- A Launch list with folders and up to six favorites.
 
 ### Phase 4: music controls
 - A music panel with the current track, cover art, playback controls and the Windows volume.
