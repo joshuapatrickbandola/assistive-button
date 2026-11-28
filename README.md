@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 5 in progress (quick actions, stage 1 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 5 in progress (quick actions, stage 2 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -37,20 +37,32 @@ The menu also closes when you choose an action, click the button again, drag it,
 | Item | Holds |
 |---|---|
 | **Capture** | Region and full-screen screenshots and recordings |
-| **System** | Keep awake, dark mode, show desktop, lock screen |
+| **Tools** | Focus timer |
+| **System** | Volume and brightness, mute microphone, keep awake, dark mode, show desktop, lock screen |
 | **Launch** | A list of folders and your favorites |
 | **Music** | The music panel |
 
 Choosing a group fans its actions out in place of the first ring. **Back**, `Esc` or `Backspace` returns, and `Esc` again closes the menu. A group with nothing available is hidden.
 
+### Focus timer
+
+**Tools > Focus timer** starts 25 minutes of focus, followed by a 5-minute break. Choose it again to stop. While it runs, the button stays out with a ring that empties (orange for focus, green for the break) and the minutes left, or seconds in the last minute. When each part ends, the Windows notification sound plays and a notice appears. It is the app's own popup, not a Windows notification.
+
+Lengths are set by `timer.focusMinutes` and `timer.breakMinutes` in `src/settings.ts` (0.1 to 180). Quitting the app ends the timer.
+
 ### System
 
+- **Volume and brightness** opens a panel with the Windows output volume and, on screens that support it (usually only built-in ones), brightness from 5% to 100%. The brightness slider does not follow changes made elsewhere while the panel is open.
+- **Mute microphone** mutes the default microphones for every app. While muted, the button stays out and shows a crossed-out microphone; its menu still works. The indicator covers mutes made here: if you mute some other way, nothing appears. It clears if another app or Windows unmutes. If Windows switches to a microphone that is not muted, it clears and a notice tells you.
+  **Quitting the app does not unmute.** It does not see a hardware mute button or an app's own mute unless they change the Windows setting.
 - **Keep awake** stops the computer sleeping and the screen turning off until you switch it off or quit the app. It uses more battery.
 - **Dark mode** switches the Windows setting for both apps and the taskbar.
 - **Show desktop** minimizes everything; choose it again to bring the windows back.
 - **Lock screen** locks Windows.
 
 Switches are highlighted while on. None of these needs administrator rights.
+
+While the screen is being recorded, the recording ring replaces the timer and microphone indicators. A notice that appears during a recording will be in the video.
 
 ### Launch
 
@@ -139,7 +151,7 @@ export const example: Action = {
 
 2. Add it to the list in `src/actions/index.ts`. Within a group, the list's order is the menu's order. Groups, and their order, are in `src/actions/groups.ts`. A switch can also provide `isActive()`.
 
-A ring holds up to seven buttons, counting Back, so a ring group holds six actions comfortably. Where there is little room, such as near a corner, items alternate between two distances. A group with `style: "list"` opens as a list instead.
+A ring holds up to seven buttons, counting Back, so a ring group holds up to six actions. Where there is little room, such as near a corner, items alternate between two distances. A group with `style: "list"` opens as a list instead.
 
 ## Run, build, configure
 
@@ -147,7 +159,7 @@ A ring holds up to seven buttons, counting Back, so a ring group holds six actio
 npm install
 npm run tauri dev      # run in development
 npm run tauri build    # produce the installer
-npm test               # layout and progress tests (Node 22.18 or newer)
+npm test               # interface logic tests (Node 22.18 or newer)
 cd src-tauri && cargo test --lib   # backend tests
 ```
 
@@ -180,7 +192,8 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `src/menu/` radial menu and its layout (tests in `tests/`)
   - `src/selector/`, `src/toast/` the region selector and the popup after a capture
   - `src/recording/` the indicator drawn on the button
-  - `src/panel/` the music and launch panels; `src/media/` the progress ring
+  - `src/panel/` the music, launch, and volume and brightness panels; `src/media/` the progress ring
+  - `src/indicators/` the timer and microphone indicators
   - `src/settings.ts` settings module
 - `src-tauri/src/` Rust backend
   - `controller.rs` the button's behaviour, as a testable state machine
@@ -190,7 +203,8 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `capture/` screenshots and recording (`record.rs`, `audio.rs`, `mixer.rs`)
   - `media/` media controls and volume
   - `panel.rs`, `popup.rs` the panel and other short-lived windows
-  - `power.rs`, `launch.rs` the system and launch actions
+  - `power.rs`, `brightness.rs`, `mic.rs`, `launch.rs` the system and launch actions
+  - `timer.rs` the focus timer; `live.rs` states that keep the button out
 
 ## Changelog
 
@@ -198,6 +212,8 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
 - The menu is grouped: Capture, System, Launch and Music.
 - Keep awake, dark mode, show desktop and lock screen.
 - A Launch list with folders and up to six favorites.
+- Volume and brightness sliders, microphone mute and a focus timer.
+- Fixed: failure notices showed buttons for opening a file.
 
 ### Phase 4: music controls
 - A music panel with the current track, cover art, playback controls and the Windows volume.
