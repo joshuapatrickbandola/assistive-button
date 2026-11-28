@@ -26,6 +26,24 @@ body {
   display: none;
 }
 
+/* Optional: how far the current track has got. Presses pass through. */
+#progress {
+  position: fixed;
+  pointer-events: none;
+  /* Starts at twelve o'clock. */
+  transform: rotate(-90deg);
+}
+
+#progress[hidden] {
+  display: none;
+}
+
+#progress circle {
+  fill: none;
+  stroke: rgb(59 157 255);
+  stroke-width: 2;
+}
+
 /* Follows the system theme. The button itself is always black. */
 :root {
   color-scheme: light dark;

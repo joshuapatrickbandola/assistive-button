@@ -1,8 +1,8 @@
 # Assistive Button
 
-A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots and screen recording. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
+A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 3 (screen capture). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 4 (music controls). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -70,6 +70,20 @@ Cost while recording a 1920x1080 screen, measured on the development machine acr
 
 Afterwards memory settled at about 210 MB, and stayed there over four recordings.
 
+## Music
+
+**Music** in the menu opens a panel beside the button with the track, artist, cover art, the player's name, previous, play/pause, next, and the volume.
+
+- It uses the Windows media controls, so it works with Spotify and other players that appear in the Windows volume flyout. No sign-in or Premium is needed. With several players, it follows the one Windows treats as current.
+- Controls a player does not support are disabled. With no player it says "Nothing playing", and the volume still works.
+- **The volume slider is the Windows output volume**, so it affects every app. Turning it up also unmutes.
+- Keyboard: `Tab` moves between controls, `Space` or `Enter` presses them, arrow keys move the volume, and `Esc` closes the panel. It opens with play/pause selected.
+- It also closes on its close button, a click elsewhere, switching apps, or clicking or dragging the button (or pressing the shortcut). The button stays out while it is open.
+
+Optionally, the button can show the current track's progress as a thin blue ring while it is out: set `media.progressRing` to `true` in `src/settings.ts` (off by default). Playing music does not keep the button out, and the recording ring takes priority.
+
+The panel is its own window, created when opened. On the development machine its page was ready 115-250ms after being requested. It added about 30-50 MB of private memory while open; after closing, the app settled near 200 MB (about 165 MB before first use) and did not grow over repeated openings. Windows is only watched for changes while the panel is open, or while the button is out with the ring turned on.
+
 ## Adding an action
 
 1. Create a file in `src/actions/` that exports an `Action`:
@@ -96,7 +110,7 @@ The radial menu fits about five to seven actions, depending on the space around 
 npm install
 npm run tauri dev      # run in development
 npm run tauri build    # produce the installer
-npm test               # menu layout tests (Node 22.18 or newer)
+npm test               # layout and progress tests (Node 22.18 or newer)
 cd src-tauri && cargo test --lib   # backend tests
 ```
 
@@ -129,6 +143,7 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `src/menu/` radial menu and its layout (tests in `tests/`)
   - `src/selector/`, `src/toast/` the region selector and the popup after a capture
   - `src/recording/` the indicator drawn on the button
+  - `src/panel/` the music panel; `src/media/` the progress ring
   - `src/settings.ts` settings module
 - `src-tauri/src/` Rust backend
   - `controller.rs` the button's behaviour, as a testable state machine
@@ -136,8 +151,14 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `cursor.rs` mouse hook; `stage.rs` runs the controller and drives the window
   - `shape.rs` which parts of the window accept clicks
   - `capture/` screenshots and recording (`record.rs`, `audio.rs`, `mixer.rs`)
+  - `media/` media controls, volume and the panel's window
+  - `popup.rs` the short-lived windows
 
 ## Changelog
+
+### Phase 4: music controls
+- A music panel with the current track, cover art, playback controls and the Windows volume.
+- An optional progress ring on the button (off by default).
 
 ### Phase 3: screen capture
 - Full-screen and region screenshots, saved, copied and announced in a popup.

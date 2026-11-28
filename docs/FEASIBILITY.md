@@ -27,6 +27,10 @@ Tauri v2 fits everything in the plan on Windows. Tauri provides transparent, fra
 - System volume through the Core Audio API (`IAudioEndpointVolume`).
 - Spotify Web API (optional, later) needs OAuth PKCE and Premium for playback control. I will ask first.
 
+### Findings while building Phase 4
+- The media controls report changes through events, so nothing is polled. They have no volume, so the slider uses the output device's master volume (`IAudioEndpointVolume`).
+- A separate panel window created on demand was ready in 115-250ms, fast enough not to keep one in memory.
+
 ## Other features (Phase 5-6)
 - OCR: `Windows.Media.Ocr`. Color picker: GDI `GetPixel` or a capture overlay. Clipboard history: `AddClipboardFormatListener` (event-driven). Keep awake: `SetThreadExecutionState`. Lock: `LockWorkStation`. Dark/light toggle: registry values. Mic mute: Core Audio. Brightness: WMI, laptop or supported displays only, otherwise hidden via `isAvailable()`.
 - Fullscreen detection: `SHQueryUserNotificationState`.

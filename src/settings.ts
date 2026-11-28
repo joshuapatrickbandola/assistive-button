@@ -22,6 +22,10 @@ export interface Settings {
     dragThreshold: number;
   };
   menu: { layout: "radial" | "grid"; shortcut: string };
+  media: {
+    /** While the button is out, ring it with the current track's progress. */
+    progressRing: boolean;
+  };
   capture: {
     /** Where captures are saved. Empty means Pictures\\AssistiveButton. */
     folder: string;
@@ -46,6 +50,7 @@ export const defaultSettings: Settings = {
     dragThreshold: 5,
   },
   menu: { layout: "radial", shortcut: "Ctrl+Alt+B" },
+  media: { progressRing: false },
   capture: {
     folder: "",
     recording: { systemAudio: true, microphone: false, fps: 30 },

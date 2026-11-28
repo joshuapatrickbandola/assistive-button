@@ -81,6 +81,7 @@ dependencies = [
  "wasapi",
  "windows",
  "windows-capture",
+ "windows-core",
 ]
 
 [[package]]

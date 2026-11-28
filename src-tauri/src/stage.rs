@@ -26,6 +26,7 @@ enum Message {
     Hold(String, bool),
     Summon,
     Recording(bool),
+    Panel(bool),
     MenuShapes(Vec<MenuShape>),
     DismissMenu(bool),
     FocusLost,
@@ -72,6 +73,11 @@ impl Stage {
     /// Tells the button that a screen recording started or ended.
     pub fn set_recording(&self, active: bool) {
         self.send(Message::Recording(active));
+    }
+
+    /// Tells the button that the music panel opened or closed.
+    pub fn set_panel(&self, open: bool) {
+        self.send(Message::Panel(open));
     }
 
     /// Keeps the button out while `active`, for the given reason.
@@ -204,6 +210,7 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
                 effects
             }
             Some(Message::Recording(active)) => controller.set_recording(active, now),
+            Some(Message::Panel(open)) => controller.set_panel(open, now),
             Some(Message::MenuShapes(shapes)) => controller.set_menu_shapes(&shapes),
             Some(Message::DismissMenu(restore)) => controller.dismiss_menu(restore, now),
             // Focus also moves between the window and its web view, so check
@@ -263,6 +270,10 @@ fn perform(window: &WebviewWindow, effect: Effect) -> tauri::Result<()> {
         }
         Effect::Interaction(interaction) => shape::apply(window, interaction),
         Effect::Focus(focus) => apply_focus(window, focus),
+        Effect::ClosePanel => {
+            crate::media::panel::close(window.app_handle(), true);
+            Ok(())
+        }
         Effect::StopRecording => {
             crate::capture::stop_recording(window.app_handle());
             Ok(())

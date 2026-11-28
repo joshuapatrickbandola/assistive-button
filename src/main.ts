@@ -3,6 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 import { Director, type Scene } from "./liquid/director";
 import { ActionMenu, type MenuRequest } from "./menu/menu";
 import { RecordingIndicator } from "./recording/indicator";
+import { ProgressRing } from "./media/ring";
+import type { Snapshot } from "./panel/types";
 import { loadSettings } from "./settings";
 
 type BackendScene =
@@ -43,7 +45,21 @@ async function main() {
     settings.button.size,
   );
 
+  const ring = settings.media.progressRing
+    ? new ProgressRing(
+        document.querySelector<SVGSVGElement>("#progress")!,
+        document.querySelector<SVGCircleElement>("#progress-arc")!,
+        settings.button.size,
+      )
+    : null;
+  if (ring) await listen<Snapshot>("media", ({ payload }) => ring.update(payload));
+
   await listen<BackendScene>("scene", ({ payload }) => {
+    // The ring belongs to a button that is out, not to a bump or a goodbye.
+    if (payload.kind === "free") ring?.show(payload.dx, payload.dy);
+    else if (["bump", "retract", "absorb", "clear"].includes(payload.kind)) ring?.hide();
+    else if (payload.kind === "recording") ring?.suppress(payload.active);
+
     if (payload.kind === "menu-open") void menu.open(payload);
     else if (payload.kind === "menu-close") menu.close();
     else if (payload.kind === "recording") {

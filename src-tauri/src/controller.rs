@@ -188,6 +188,8 @@ pub enum Effect {
     Hide,
     /// The user asked to end the screen recording.
     StopRecording,
+    /// The user did something that closes the music panel.
+    ClosePanel,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -262,6 +264,9 @@ pub struct Controller {
     /// While the screen is being recorded the button stays out and shows it,
     /// and a click stops the recording.
     recording: bool,
+    /// While the music panel is open the button stays out, and using the button
+    /// closes the panel.
+    panel: bool,
     /// Top-left corner of the overlay window.
     window_origin: Point,
     /// Button centre relative to the window centre, in logical pixels.
@@ -286,6 +291,7 @@ impl Controller {
             menu_wanted: None,
             menu_fading: None,
             recording: false,
+            panel: false,
             window_origin: (0, 0),
             offset: (0.0, 0.0),
             next_id: 0,
@@ -385,6 +391,7 @@ impl Controller {
                 ref mut center,
                 press: Some(ref mut press),
             } => {
+                let was_still = !press.moved;
                 if !press.moved {
                     let monitor = edge::monitor_at(&self.monitors, point);
                     let threshold =
@@ -396,7 +403,10 @@ impl Controller {
                 if press.moved {
                     *center = (point.0 - press.grab.0, point.1 - press.grab.1);
                     let center = *center;
-                    // A drag is not a click: the menu goes away.
+                    // A drag is not a click: the menu or panel goes away.
+                    if was_still && self.panel {
+                        effects.push(Effect::ClosePanel);
+                    }
                     self.menu_wanted = None;
                     self.close_menu(true, now, &mut effects);
                     self.place_free(center, &mut effects);
@@ -533,6 +543,9 @@ impl Controller {
         if self.recording {
             return vec![Effect::StopRecording];
         }
+        if self.panel {
+            return vec![Effect::ClosePanel];
+        }
         let mut effects = Vec::new();
         match self.state {
             State::Hidden | State::Leaving { .. } | State::Bump(_) => {}
@@ -587,6 +600,9 @@ impl Controller {
         }
         self.recording = active;
         if active {
+            if self.panel {
+                effects.push(Effect::ClosePanel);
+            }
             self.menu_wanted = None;
             self.close_menu(true, now, &mut effects);
         }
@@ -597,6 +613,18 @@ impl Controller {
             // Otherwise the indicator appears once the button is at rest.
             State::Out { .. } => effects.push(self.indicator()),
             _ => {}
+        }
+        self.update_absorb_timer(now);
+        effects
+    }
+
+    /// The music panel opened or closed.
+    pub fn set_panel(&mut self, open: bool, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        self.panel = open;
+        if open {
+            self.menu_wanted = None;
+            self.close_menu(false, now, &mut effects);
         }
         self.update_absorb_timer(now);
         effects
@@ -658,6 +686,9 @@ impl Controller {
         }
         self.monitors = monitors;
         self.arming = None;
+        if self.panel {
+            effects.push(Effect::ClosePanel);
+        }
         self.menu_wanted = None;
         self.close_menu(false, now, &mut effects);
         match self.state {
@@ -977,6 +1008,8 @@ impl Controller {
     fn toggle_menu_on_click(&mut self, now: Instant, effects: &mut Vec<Effect>) {
         if self.recording {
             effects.push(Effect::StopRecording);
+        } else if self.panel {
+            effects.push(Effect::ClosePanel);
         } else if self.menu.is_some() {
             self.close_menu(true, now, effects);
         } else {
@@ -1043,6 +1076,7 @@ impl Controller {
                 press: None,
             } => {
                 !self.recording
+                    && !self.panel
                     && self.holds.is_empty()
                     && self.menu.is_none()
                     && !self.is_over_button(center)
@@ -1581,6 +1615,41 @@ mod tests {
         // The indicator is redrawn where the button comes to rest.
         assert_eq!(indicator_on(&effects), Some(true));
         assert_eq!(sim.center(), (900, 24));
+    }
+
+    #[test]
+    fn the_open_panel_keeps_the_button_out_and_the_button_closes_it() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.click();
+        sim.controller.set_panel(true, sim.now);
+        assert!(!sim.menu_is_open());
+        sim.to((600, 600));
+        sim.wait(130);
+        assert!(sim.wait(600_000).is_empty());
+
+        let effects = sim.click();
+        assert!(effects.contains(&Effect::ClosePanel));
+        assert!(!sim.menu_is_open());
+        assert_eq!(sim.controller.summon(sim.now), vec![Effect::ClosePanel]);
+
+        sim.controller.set_panel(false, sim.now);
+        sim.to((600, 600));
+        assert!(!sim.wait(3000).is_empty());
+    }
+
+    #[test]
+    fn dragging_the_button_closes_the_panel_once() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.controller.set_panel(true, sim.now);
+        sim.to((24, 500));
+        sim.controller.button_down((24, 500), sim.now);
+        sim.controller.press(sim.now);
+        let mut effects = sim.to((300, 500));
+        effects.extend(sim.to((500, 400)));
+        let closes = effects.iter().filter(|&e| *e == Effect::ClosePanel).count();
+        assert_eq!(closes, 1);
     }
 
     #[test]
