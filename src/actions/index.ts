@@ -1,15 +1,29 @@
+import { darkMode } from "./dark-mode";
+import { keepAwake } from "./keep-awake";
+import { lockScreen } from "./lock-screen";
 import { music } from "./music";
 import { recordRegion } from "./record-region";
 import { recordScreen } from "./record-screen";
 import { screenshotFull } from "./screenshot-full";
 import { screenshotRegion } from "./screenshot-region";
+import { showDesktop } from "./show-desktop";
 import type { Action } from "./types";
 
 /**
  * The single central list of actions. Add, remove or reorder actions here only.
  * The menu shows each group (see `groups.ts`) in turn, then ungrouped actions.
  */
-export const actions: Action[] = [screenshotRegion, screenshotFull, recordRegion, recordScreen, music];
+export const actions: Action[] = [
+  screenshotRegion,
+  screenshotFull,
+  recordRegion,
+  recordScreen,
+  keepAwake,
+  darkMode,
+  showDesktop,
+  lockScreen,
+  music,
+];
 
 /** The actions that can be used right now. One that fails the check is left out. */
 export async function availableActions(all: Action[] = actions): Promise<Action[]> {

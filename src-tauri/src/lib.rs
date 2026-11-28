@@ -6,6 +6,7 @@ mod hook;
 mod media;
 mod panel;
 mod popup;
+mod power;
 mod shape;
 mod shortcut;
 mod stage;
@@ -25,6 +26,12 @@ pub fn run() {
             shortcut::set_shortcut,
             stage::stage_menu_shapes,
             stage::stage_menu_close,
+            power::keep_awake_get,
+            power::keep_awake_set,
+            power::lock_screen,
+            power::show_desktop,
+            power::dark_mode_get,
+            power::dark_mode_set,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,
