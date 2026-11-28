@@ -1,6 +1,7 @@
 import { customShortcuts } from "./custom-shortcuts";
 import { darkMode } from "./dark-mode";
 import { keepAwake } from "./keep-awake";
+import { levels } from "./levels";
 import { lockScreen } from "./lock-screen";
 import { music } from "./music";
 import { openDownloads } from "./open-downloads";
@@ -21,6 +22,7 @@ export const actions: Action[] = [
   screenshotFull,
   recordRegion,
   recordScreen,
+  levels,
   keepAwake,
   darkMode,
   showDesktop,

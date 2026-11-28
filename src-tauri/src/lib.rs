@@ -1,3 +1,4 @@
+mod brightness;
 mod capture;
 mod controller;
 mod cursor;
@@ -35,6 +36,8 @@ pub fn run() {
             power::dark_mode_set,
             launch::launch_folder,
             launch::launch_open,
+            brightness::brightness_get,
+            brightness::brightness_set,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,

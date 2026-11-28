@@ -26,6 +26,8 @@ const WATCHER: &str = "panel";
 pub enum Kind {
     Music,
     Launch,
+    /// Volume and brightness sliders.
+    Levels,
 }
 
 impl Kind {
@@ -34,6 +36,7 @@ impl Kind {
         match self {
             Kind::Music => "music",
             Kind::Launch => "launch",
+            Kind::Levels => "levels",
         }
     }
 
@@ -43,13 +46,16 @@ impl Kind {
             Kind::Music => (312.0, 156.0),
             // A heading and one line for each row; longer lists scroll.
             Kind::Launch => (260.0, 44.0 + 36.0 * f64::from(rows.clamp(1, 9))),
+            // A heading and one line for each slider.
+            Kind::Levels => (300.0, 48.0 + 36.0 * f64::from(rows.clamp(1, 2))),
         }
     }
 
     /// Starts or stops what the panel needs while it is open.
     fn set_active(self, app: &AppHandle, active: bool) {
         match self {
-            Kind::Music => media::watch(app, WATCHER, active),
+            // Both follow changes to the volume.
+            Kind::Music | Kind::Levels => media::watch(app, WATCHER, active),
             Kind::Launch => {}
         }
     }
