@@ -138,7 +138,8 @@ Implementation guidance:
 - **Approach, in this order:**
   1. Use the **OS media session** (Windows: Global System Media Transport Controls; macOS: Now Playing / media keys; Linux: MPRIS). This works with Spotify and any other player, needs no login, and doesn't require Premium. Do this first.
   2. *Optional, later:* Spotify Web API integration (OAuth PKCE) for extras like liking the current song or picking a playlist. Note that playback control through the Web API requires Spotify Premium. Ask me before building this.
-- While music is playing, optionally show a tiny progress ring around the idle button (off by default).
+- While music is playing, optionally show a tiny progress ring on the button while it is out (off by default). *Since the redesign there is no visible idle button.*
+- The volume slider controls the Windows output volume.
 
 **Done when:** I can see what's playing and control it from the button without switching to Spotify.
 
