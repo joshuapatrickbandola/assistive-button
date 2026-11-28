@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 5 in progress (quick actions, stage 2 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 5 in progress (quick actions, stage 3 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -37,12 +37,26 @@ The menu also closes when you choose an action, click the button again, drag it,
 | Item | Holds |
 |---|---|
 | **Capture** | Region and full-screen screenshots and recordings |
-| **Tools** | Focus timer |
+| **Tools** | Text from screen, color picker, quick note, focus timer |
 | **System** | Volume and brightness, mute microphone, keep awake, dark mode, show desktop, lock screen |
 | **Launch** | A list of folders and your favorites |
 | **Music** | The music panel |
 
 Choosing a group fans its actions out in place of the first ring. **Back**, `Esc` or `Backspace` returns, and `Esc` again closes the menu. A group with nothing available is hidden.
+
+### Text from screen
+
+Drag around some text on the frozen screen and it is copied. It uses the text recognition built into Windows, which works offline; nothing leaves your computer. It reads your Windows languages. To read another installed one, set `ocr.language` in `src/settings.ts` to its tag, such as `ko`. Recognition can make mistakes, so check what you paste. If nothing is found, the clipboard is left as it was. The popup shows the start of the copied text.
+
+### Color picker
+
+The screen freezes, undimmed, with a magnifier beside the pointer showing the pixel's color. Click to copy it. Arrow keys move one pixel (10 with `Shift`), `Enter` picks and `Esc` cancels. `colorPicker.copyAs` chooses `"hex"` (`#12C896`) or `"rgb"`; the popup shows both. Both screen tools work on the button's monitor.
+
+### Quick note
+
+A small floating note beside the button that saves as you type. Unlike the other panels it stays open when you click elsewhere. Close it with `Esc`, its close button, or the Assistive Button. While it is open the button stays out and clicking it closes the note, so close the note to use the menu.
+
+The note is **unencrypted** plain text in `%APPDATA%\com.assistivebutton.app\quick-note.txt`. Do not keep passwords in it. If the file cannot be read, the panel says so and leaves it untouched. Closing the panel saves it; if the app is killed within half a second of typing, those last characters can be lost.
 
 ### Focus timer
 
@@ -190,7 +204,7 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `src/liquid/` WebGL renderer, springs and animation of each scene
   - `src/actions/` one file per action, registered in `src/actions/index.ts`
   - `src/menu/` radial menu and its layout (tests in `tests/`)
-  - `src/selector/`, `src/toast/` the region selector and the popup after a capture
+  - `src/selector/`, `src/toast/` the screen selector (with the color magnifier) and the popup
   - `src/recording/` the indicator drawn on the button
   - `src/panel/` the music, launch, and volume and brightness panels; `src/media/` the progress ring
   - `src/indicators/` the timer and microphone indicators
@@ -200,7 +214,8 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `edge.rs` edge, corner, taskbar and multi-monitor rules
   - `cursor.rs` mouse hook; `stage.rs` runs the controller and drives the window
   - `shape.rs` which parts of the window accept clicks
-  - `capture/` screenshots and recording (`record.rs`, `audio.rs`, `mixer.rs`)
+  - `capture/` screenshots, recording (`record.rs`, `audio.rs`, `mixer.rs`), `ocr.rs` and `color.rs`
+  - `note.rs` saving the quick note
   - `media/` media controls and volume
   - `panel.rs`, `popup.rs` the panel and other short-lived windows
   - `power.rs`, `brightness.rs`, `mic.rs`, `launch.rs` the system and launch actions
@@ -213,6 +228,7 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
 - Keep awake, dark mode, show desktop and lock screen.
 - A Launch list with folders and up to six favorites.
 - Volume and brightness sliders, microphone mute and a focus timer.
+- Text from screen, a color picker and a floating quick note.
 - Fixed: failure notices showed buttons for opening a file.
 
 ### Phase 4: music controls
