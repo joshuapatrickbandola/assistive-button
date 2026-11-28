@@ -26,6 +26,7 @@ pub fn run() {
             stage::stage_menu_close,
             media::panel::media_panel_open,
             media::panel::media_panel_close,
+            media::media_watch_ring,
             media::media_state,
             media::media_art,
             media::media_command,

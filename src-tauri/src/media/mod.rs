@@ -251,6 +251,12 @@ fn progress(reported: f64, reported_at: i64, now: i64, playing: bool, duration: 
     }
 }
 
+/// The button's progress ring needs updates while the button is out.
+#[tauri::command]
+pub fn media_watch_ring(app: AppHandle, active: bool) {
+    watch(&app, "ring", active);
+}
+
 /// The latest state, for a view that has just opened.
 #[tauri::command]
 pub fn media_state(media: State<'_, Media>) -> Snapshot {
