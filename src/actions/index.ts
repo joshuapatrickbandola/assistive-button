@@ -5,7 +5,10 @@ import { screenshotFull } from "./screenshot-full";
 import { screenshotRegion } from "./screenshot-region";
 import type { Action } from "./types";
 
-/** The single central list of actions. Add, remove or reorder actions here only. */
+/**
+ * The single central list of actions. Add, remove or reorder actions here only.
+ * The menu shows each group (see `groups.ts`) in turn, then ungrouped actions.
+ */
 export const actions: Action[] = [screenshotRegion, screenshotFull, recordRegion, recordScreen, music];
 
 /** The actions that can be used right now. One that fails the check is left out. */

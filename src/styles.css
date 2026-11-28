@@ -97,6 +97,12 @@ body {
   animation-delay: 30ms;
 }
 
+/* A switch that is on. */
+.menu-item[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--surface);
+}
+
 .menu-item.active {
   background: var(--surface-active);
   border: 2px solid var(--accent);

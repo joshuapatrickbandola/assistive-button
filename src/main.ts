@@ -31,6 +31,7 @@ async function main() {
   const menu = new ActionMenu(document.querySelector<HTMLDivElement>("#menu")!, {
     setShapes: (shapes) => void invoke("stage_menu_shapes", { shapes }),
     dismiss: () => void invoke("stage_menu_close", { restore: true }),
+    openList: (group) => console.warn(`no panel for ${group.id} yet`),
     run: (action) => {
       window.setTimeout(() => {
         // The button pulses to confirm the choice.
