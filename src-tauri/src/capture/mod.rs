@@ -58,6 +58,10 @@ struct Pending {
     purpose: Purpose,
 }
 
+const TOAST_SECONDS: u32 = 6;
+/// Messages that are not about something the user just did stay longer.
+const NOTICE_SECONDS: u32 = 20;
+
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Toast {
@@ -65,6 +69,8 @@ pub struct Toast {
     detail: String,
     /// Whether there is a file to open or show.
     has_file: bool,
+    /// How long it stays, in seconds.
+    seconds: u32,
 }
 
 #[derive(Default)]
@@ -124,8 +130,29 @@ fn report_failure(app: &AppHandle, monitor: Rect, error: String) {
             title: "Capture failed".into(),
             detail: error,
             has_file: false,
+            seconds: TOAST_SECONDS,
         },
     );
+}
+
+/// A toast from elsewhere in the app, beside the button's monitor.
+pub fn notify(app: &AppHandle, title: &str, detail: &str) {
+    let point = app.state::<Stage>().button_center().or_else(|| {
+        let cursor = app.cursor_position().ok()?;
+        Some((cursor.x as i32, cursor.y as i32))
+    });
+    if let Some((_, monitor)) = platform::monitor_at(point.unwrap_or((0, 0))) {
+        show_toast(
+            app,
+            monitor,
+            Toast {
+                title: title.into(),
+                detail: detail.into(),
+                has_file: false,
+                seconds: NOTICE_SECONDS,
+            },
+        );
+    }
 }
 
 /// Saves the picture, copies it and says how that went.
@@ -159,6 +186,7 @@ fn finish(app: &AppHandle, picture: Picture, monitor: Rect, folder: PathBuf) {
             title: title.into(),
             detail,
             has_file: saved.is_ok(),
+            seconds: TOAST_SECONDS,
         },
     );
 }
@@ -399,6 +427,7 @@ fn announce_recording(app: &AppHandle, monitor: Rect, path: PathBuf, summary: re
             title,
             detail,
             has_file: true,
+            seconds: TOAST_SECONDS,
         },
     );
 }

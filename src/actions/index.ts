@@ -3,6 +3,7 @@ import { darkMode } from "./dark-mode";
 import { keepAwake } from "./keep-awake";
 import { levels } from "./levels";
 import { lockScreen } from "./lock-screen";
+import { micMute } from "./mic-mute";
 import { music } from "./music";
 import { openDownloads } from "./open-downloads";
 import { openScreenshots } from "./open-screenshots";
@@ -23,6 +24,7 @@ export const actions: Action[] = [
   recordRegion,
   recordScreen,
   levels,
+  micMute,
   keepAwake,
   darkMode,
   showDesktop,

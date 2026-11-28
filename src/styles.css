@@ -44,6 +44,30 @@ body {
   stroke-width: 2;
 }
 
+/* Lasting states, drawn on the button. Presses pass through. */
+#status {
+  position: fixed;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+#status[hidden],
+#status [hidden] {
+  display: none;
+}
+
+/* A red, crossed-out microphone. */
+#status-mic path {
+  stroke: rgb(255 69 58);
+  stroke-width: 2;
+}
+
+#status-mic .slash {
+  stroke-width: 2.5;
+}
+
 /* Follows the system theme. The button itself is always black. */
 :root {
   color-scheme: light dark;

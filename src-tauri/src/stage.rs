@@ -27,6 +27,7 @@ enum Message {
     Summon,
     Recording(bool),
     Panel(bool),
+    Live(String, bool),
     MenuShapes(Vec<MenuShape>),
     DismissMenu(bool),
     FocusLost,
@@ -78,6 +79,11 @@ impl Stage {
     /// Tells the button that the music panel opened or closed.
     pub fn set_panel(&self, open: bool) {
         self.send(Message::Panel(open));
+    }
+
+    /// A lasting state began or ended; the button stays out to show it.
+    pub fn set_live(&self, reason: &str, active: bool) {
+        self.send(Message::Live(reason.to_owned(), active));
     }
 
     /// Keeps the button out while `active`, for the given reason.
@@ -211,6 +217,7 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
             }
             Some(Message::Recording(active)) => controller.set_recording(active, now),
             Some(Message::Panel(open)) => controller.set_panel(open, now),
+            Some(Message::Live(reason, active)) => controller.set_live(&reason, active, now),
             Some(Message::MenuShapes(shapes)) => controller.set_menu_shapes(&shapes),
             Some(Message::DismissMenu(restore)) => controller.dismiss_menu(restore, now),
             // Focus also moves between the window and its web view, so check

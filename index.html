@@ -10,6 +10,12 @@
     <canvas id="stage" role="button" aria-label="Assistive Button"></canvas>
     <div id="recording" role="timer" aria-label="Recording. Click to stop." hidden></div>
     <svg id="progress" aria-hidden="true" hidden><circle id="progress-arc" cx="0" cy="0" /></svg>
+    <svg id="status" viewBox="-24 -24 48 48" role="status" hidden>
+      <g id="status-mic" hidden>
+        <path d="M-3-7a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM-7-1a7 7 0 0 0 14 0M0 6v4M-4 10h8" />
+        <path class="slash" d="M-10-11 10 11" />
+      </g>
+    </svg>
     <div id="menu"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

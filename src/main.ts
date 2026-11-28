@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { availableActions } from "./actions";
+import { type LiveStatus, StatusIndicator } from "./indicators/status";
 import { Director, type Scene } from "./liquid/director";
 import { ActionMenu, type MenuRequest } from "./menu/menu";
 import { RecordingIndicator } from "./recording/indicator";
@@ -61,7 +62,15 @@ async function main() {
     : null;
   if (ring) await listen<Snapshot>("media", ({ payload }) => ring.update(payload));
 
+  const status = new StatusIndicator(
+    document.querySelector<SVGSVGElement>("#status")!,
+    settings.button.size,
+  );
+  await listen<LiveStatus>("status", ({ payload }) => status.update(payload));
+  status.update(await invoke<LiveStatus>("live_status"));
+
   await listen<BackendScene>("scene", ({ payload }) => {
+    status.follow(payload);
     // The ring belongs to a button that is out, not to a bump or a goodbye.
     if (payload.kind === "free") ring?.show(payload.dx, payload.dy);
     else if (["bump", "retract", "absorb", "clear"].includes(payload.kind)) ring?.hide();

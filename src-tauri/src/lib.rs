@@ -5,7 +5,9 @@ mod cursor;
 mod edge;
 mod hook;
 mod launch;
+mod live;
 mod media;
+mod mic;
 mod panel;
 mod popup;
 mod power;
@@ -38,6 +40,10 @@ pub fn run() {
             launch::launch_open,
             brightness::brightness_get,
             brightness::brightness_set,
+            live::live_status,
+            mic::mic_available,
+            mic::mic_muted_get,
+            mic::mic_set_muted,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,
@@ -59,6 +65,8 @@ pub fn run() {
         .manage(capture::Captures::default())
         .manage(media::Media::default())
         .manage(panel::Panel::default())
+        .manage(live::Live::default())
+        .manage(mic::Mic::default())
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
             let window = app

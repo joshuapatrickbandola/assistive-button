@@ -53,6 +53,11 @@ p {
   font-size: 12px;
 }
 
+/* Without buttons below it, a longer message may take two lines. */
+#detail:has(+ #actions[hidden]) {
+  white-space: normal;
+}
+
 #actions {
   display: flex;
   gap: 8px;

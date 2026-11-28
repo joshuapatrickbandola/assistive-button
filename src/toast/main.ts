@@ -1,12 +1,11 @@
 /** Says how a capture went, with ways to get to the file. */
 import { invoke } from "@tauri-apps/api/core";
 
-const LIFETIME_MS = 6000;
-
 interface Toast {
   title: string;
   detail: string;
   hasFile: boolean;
+  seconds: number;
 }
 
 async function main() {
@@ -23,10 +22,10 @@ async function main() {
   element("reveal").addEventListener("click", () => void invoke("toast_action", { reveal: true }));
 
   // Stays while the pointer is on it.
-  let timer = window.setTimeout(close, LIFETIME_MS);
+  let timer = window.setTimeout(close, toast.seconds * 1000);
   document.documentElement.addEventListener("mouseenter", () => window.clearTimeout(timer));
   document.documentElement.addEventListener("mouseleave", () => {
-    timer = window.setTimeout(close, LIFETIME_MS);
+    timer = window.setTimeout(close, toast.seconds * 1000);
   });
   window.addEventListener("contextmenu", (event) => event.preventDefault());
 

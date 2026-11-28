@@ -630,6 +630,22 @@ impl Controller {
         effects
     }
 
+    /// A lasting state, such as a muted microphone, began or ended. While any is
+    /// on the button stays out, and a hidden one comes out to show it. Clicking
+    /// still opens the menu.
+    pub fn set_live(&mut self, reason: &str, active: bool, now: Instant) -> Vec<Effect> {
+        let mut effects = self.set_hold(reason, active, now);
+        if active
+            && matches!(
+                self.state,
+                State::Hidden | State::Leaving { .. } | State::Bump(_)
+            )
+        {
+            self.pop_out(false, now, &mut effects);
+        }
+        effects
+    }
+
     fn indicator(&self) -> Effect {
         Effect::Scene(Scene::Recording {
             active: self.recording,
@@ -1650,6 +1666,39 @@ mod tests {
         effects.extend(sim.to((500, 400)));
         let closes = effects.iter().filter(|&e| *e == Effect::ClosePanel).count();
         assert_eq!(closes, 1);
+    }
+
+    #[test]
+    fn a_live_state_keeps_the_button_out_and_the_menu_usable() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.to((600, 600));
+        sim.controller.set_live("mic", true, sim.now);
+        assert!(sim.wait(600_000).is_empty());
+        sim.click();
+        assert!(sim.menu_is_open());
+        sim.controller.dismiss_menu(true, sim.now);
+        sim.controller.set_live("mic", false, sim.now);
+        sim.to((600, 600));
+        sim.wait(130);
+        assert!(sim.wait(2869).is_empty());
+        assert!(!sim.wait(1).is_empty());
+    }
+
+    #[test]
+    fn a_live_state_brings_a_hidden_button_out_without_the_menu() {
+        let mut sim = Sim::new();
+        sim.to((300, 500));
+        let effects = sim.controller.set_live("mic", true, sim.now);
+        assert!(effects.contains(&Effect::Show));
+        let id = scene_id(&effects);
+        sim.controller.scene_done(id, sim.now);
+        sim.wait(210);
+        assert!(!sim.menu_is_open());
+        assert!(sim.wait(600_000).is_empty());
+        // Ending a state never brings the button out.
+        let mut idle = Sim::new();
+        assert!(idle.controller.set_live("mic", false, idle.now).is_empty());
     }
 
     #[test]
