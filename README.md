@@ -229,6 +229,7 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
 - A Launch list with folders and up to six favorites.
 - Volume and brightness sliders, microphone mute and a focus timer.
 - Text from screen, a color picker and a floating quick note.
+- Fixed: a menu label could cover the button it named and block clicking it. Labels now sit beside their buttons and never take clicks. This needs a larger overlay window, about 9 MB more memory.
 - Fixed: failure notices showed buttons for opening a file.
 
 ### Phase 4: music controls

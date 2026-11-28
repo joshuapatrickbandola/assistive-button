@@ -130,3 +130,82 @@ export function radialLayout(count: number, edge: EdgeName, bounds: Bounds): Poi
     }
   }
 }
+
+/** Space between a label and the item it names. */
+const LABEL_GAP = 6;
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/** Whether a box with its top-left corner at `box` overlaps a circle. */
+function touches(box: Point, size: Size, centre: Point, radius: number): boolean {
+  const nearestX = Math.min(Math.max(centre.x, box.x), box.x + size.width);
+  const nearestY = Math.min(Math.max(centre.y, box.y), box.y + size.height);
+  return Math.hypot(centre.x - nearestX, centre.y - nearestY) < radius;
+}
+
+/**
+ * The top-left corner for the label of item `index`, inside `area`. It never
+ * covers that item, so the item can always be clicked, and it keeps off the
+ * other items and the button wherever there is a place that does. It prefers to
+ * sit just beyond its item, as seen from the button.
+ */
+export function labelPosition(
+  items: Point[],
+  index: number,
+  size: Size,
+  area: Bounds,
+  buttonRadius = 24,
+): Point {
+  const item = items[index];
+  const { width, height } = size;
+  const length = Math.hypot(item.x, item.y) || 1;
+  const away = { x: item.x / length, y: item.y / length };
+  const side = ITEM_RADIUS + LABEL_GAP;
+  const centred = { x: item.x - width / 2, y: item.y - height / 2 };
+  const along = (distance: number) => ({
+    x: centred.x + away.x * distance,
+    y: centred.y + away.y * distance,
+  });
+  // Outwards only as far as the box needs to clear the round item.
+  let clearance = side;
+  while (clearance < 200 && touches(along(clearance), size, item, side)) clearance++;
+  const topOfAll = Math.min(...items.map((p) => p.y)) - side - height;
+  const bottomOfAll = Math.max(...items.map((p) => p.y)) + side;
+  // In order of preference.
+  const places: Point[] = [
+    along(clearance),
+    { x: centred.x, y: item.y - side - height },
+    { x: centred.x, y: item.y + side },
+    { x: item.x + side, y: centred.y },
+    { x: item.x - side - width, y: centred.y },
+    { x: centred.x, y: topOfAll },
+    { x: centred.x, y: bottomOfAll },
+  ];
+
+  const clamp = (value: number, low: number, high: number) =>
+    Math.min(Math.max(value, low), Math.max(low, high));
+  let best = places[0];
+  let bestCost = Infinity;
+  places.forEach((place, order) => {
+    // Slid, if need be, until all of it shows.
+    const box = {
+      x: clamp(place.x, area.left, area.right - width),
+      y: clamp(place.y, area.top, area.bottom - height),
+    };
+    // Covering its own item is what must never happen.
+    let cost = touches(box, size, item, ITEM_RADIUS + 2) ? 1_000_000 : 0;
+    items.forEach((other, i) => {
+      if (i !== index && touches(box, size, other, ITEM_RADIUS)) cost += 1000;
+    });
+    if (touches(box, size, { x: 0, y: 0 }, buttonRadius)) cost += 500;
+    cost += order;
+    if (cost < bestCost) {
+      best = box;
+      bestCost = cost;
+    }
+  });
+  return best;
+}

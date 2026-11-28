@@ -14,8 +14,8 @@
       {
         "label": "main",
         "title": "Assistive Button",
-        "width": 448,
-        "height": 448,
+        "width": 740,
+        "height": 740,
         "decorations": false,
         "transparent": true,
         "shadow": false,

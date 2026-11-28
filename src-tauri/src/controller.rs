@@ -26,8 +26,9 @@ const SNAP: Duration = Duration::from_millis(200);
 const FRAME: Duration = Duration::from_millis(15);
 /// How long the menu takes to fade before its area stops taking clicks.
 const MENU_FADE: Duration = Duration::from_millis(130);
-/// Room the open menu needs beyond the button's centre (logical px).
-const MENU_REACH: f64 = 124.0;
+/// Room the open menu needs beyond the button's centre (logical px): the widest
+/// ring, then a label beside its outermost item.
+const MENU_REACH: f64 = 270.0;
 /// How long to wait for the renderer before carrying on without it.
 const SCENE_TIMEOUT: Duration = Duration::from_millis(1500);
 
@@ -1389,8 +1390,8 @@ mod tests {
         assert_eq!(
             moved,
             vec![Effect::Frame {
-                origin: (-224, 600 - 224),
-                side: 448
+                origin: (-370, 600 - 370),
+                side: 740
             }]
         );
         let left = sim.to((60, 600));
@@ -1440,16 +1441,16 @@ mod tests {
         // The drawing keeps its place on the canvas, and so does the button
         // on screen: window origin + canvas centre + offset == cursor.
         assert!(effects.contains(&Effect::Frame {
-            origin: (45 - 224 - 45, 505 - 224 - 5),
-            side: 448
+            origin: (45 - 370 - 45, 505 - 370 - 5),
+            side: 740
         }));
         // Dragging continues in the same gesture.
         let effects = sim.to((900, 400));
         assert_eq!(
             effects,
             vec![Effect::Frame {
-                origin: (900 - 224 - 45, 400 - 224 - 5),
-                side: 448
+                origin: (900 - 370 - 45, 400 - 370 - 5),
+                side: 740
             }]
         );
         sim.controller.button_up((900, 400), sim.now);

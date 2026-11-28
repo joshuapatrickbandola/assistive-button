@@ -5,7 +5,7 @@
 import { availableActions } from "../actions";
 import { type ActionGroup, groups } from "../actions/groups";
 import type { Action } from "../actions/types";
-import { type EdgeName, ITEM_RADIUS, type Point, radialLayout } from "./layout";
+import { type EdgeName, ITEM_RADIUS, labelPosition, type Point, radialLayout } from "./layout";
 import { buildMenu, type MenuEntry } from "./tree";
 
 /** Mirrors the `menu-open` scene in `controller.rs`. */
@@ -39,9 +39,6 @@ export interface MenuHost {
 const FADE_MS = 120;
 /** The window clips to the reported areas; this spares each item's smoothed rim. */
 const RIM = 1;
-/** Space between an item and its tooltip. */
-const TOOLTIP_GAP = 6;
-
 const BACK_ICON = '<path d="M19 12H5M11 6l-6 6 6 6"/>';
 
 /** An action, and whether it is switched on if it is a switch. */
@@ -241,38 +238,27 @@ export class ActionMenu {
     if (item) {
       item.element.focus();
       open.tooltip.textContent = item.choice.label;
-      this.placeTooltip(open, item.at);
+      this.placeTooltip(open, index);
     }
     this.reportShapes();
   }
 
-  /** Beyond the item, away from the button, and kept on screen and in the window. */
-  private placeTooltip(open: Open, at: Point) {
-    const { request, tooltip } = open;
-    const width = tooltip.offsetWidth;
-    const height = tooltip.offsetHeight;
-    const length = Math.hypot(at.x, at.y) || 1;
-    const direction = { x: at.x / length, y: at.y / length };
-    // Far enough along this direction that the box clears the round item.
-    const clearance =
-      ITEM_RADIUS +
-      TOOLTIP_GAP +
-      Math.abs(direction.x) * (width / 2) +
-      Math.abs(direction.y) * (height / 2);
-
+  /** Kept on screen and in the window, and never over the item it names. */
+  private placeTooltip(open: Open, index: number) {
+    const { request, tooltip, items } = open;
+    const size = { width: tooltip.offsetWidth, height: tooltip.offsetHeight };
     const [left, top, right, bottom] = request.bounds;
     const half = window.innerWidth / 2;
-    const clamp = (value: number, low: number, high: number) =>
-      Math.min(Math.max(value, low), high);
-    const x = clamp(
-      at.x + direction.x * clearance - width / 2,
-      Math.max(left, -half - request.dx),
-      Math.min(right, half - request.dx) - width,
-    );
-    const y = clamp(
-      at.y + direction.y * clearance - height / 2,
-      Math.max(top, -half - request.dy),
-      Math.min(bottom, half - request.dy) - height,
+    const { x, y } = labelPosition(
+      items.map((item) => item.at),
+      index,
+      size,
+      {
+        left: Math.max(left, -half - request.dx),
+        top: Math.max(top, -half - request.dy),
+        right: Math.min(right, half - request.dx),
+        bottom: Math.min(bottom, half - request.dy),
+      },
     );
     this.position(tooltip, request, x, y);
     tooltip.dataset.x = String(x);
