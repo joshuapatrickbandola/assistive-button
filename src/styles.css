@@ -108,6 +108,13 @@ body {
   border: 2px solid var(--accent);
 }
 
+/* A selected switch that is on keeps its fill, or its light icon would vanish.
+   The ring then has to differ from the fill. */
+.menu-item.active[aria-checked="true"] {
+  background: var(--accent);
+  border-color: var(--ink);
+}
+
 .menu-item svg {
   width: 20px;
   height: 20px;
