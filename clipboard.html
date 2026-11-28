@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Clipboard history</title>
+    <link rel="stylesheet" href="/src/panel/base.css" />
+    <link rel="stylesheet" href="/src/panel/list.css" />
+    <link rel="stylesheet" href="/src/panel/clipboard.css" />
+  </head>
+  <body>
+    <main aria-label="Clipboard history">
+      <header>
+        <h1>Clipboard history</h1>
+        <div>
+          <button id="clear" type="button" disabled>Clear all</button>
+          <button id="close" type="button" aria-label="Close">×</button>
+        </div>
+      </header>
+      <p id="empty" hidden>Nothing yet. What you copy from now on appears here.</p>
+      <ul id="list"></ul>
+      <p id="problem" role="status" hidden></p>
+    </main>
+    <script type="module" src="/src/panel/clipboard.ts"></script>
+  </body>
+</html>

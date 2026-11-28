@@ -30,6 +30,11 @@ export interface Settings {
   ocr: { language: string };
   /** What the color picker puts on the clipboard. */
   colorPicker: { copyAs: "hex" | "rgb" };
+  /**
+   * The last things you copied, to copy again. Off unless you turn it on. It is
+   * kept in memory only, so quitting the app forgets it.
+   */
+  clipboardHistory: { enabled: boolean };
   /** The focus timer: work, then a break, then it stops. */
   timer: { focusMinutes: number; breakMinutes: number };
   /** The Launch list. Downloads and Screenshots are always on it. */
@@ -66,6 +71,7 @@ export const defaultSettings: Settings = {
   media: { progressRing: false },
   ocr: { language: "" },
   colorPicker: { copyAs: "hex" },
+  clipboardHistory: { enabled: false },
   timer: { focusMinutes: 25, breakMinutes: 5 },
   launch: {
     folders: [],

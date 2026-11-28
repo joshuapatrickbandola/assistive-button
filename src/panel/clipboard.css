@@ -1,0 +1,40 @@
+header div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#clear {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+/* These rows have no icon. The id outranks list.css whichever loads last. */
+#list button {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#list button.picture {
+  grid-template-columns: auto minmax(0, 1fr);
+  height: 52px;
+}
+
+li img {
+  max-width: 120px;
+  max-height: 44px;
+  border: 1px solid var(--rim);
+  border-radius: 3px;
+}
+
+#list button.picture span {
+  color: var(--soft);
+  font-size: 11px;
+}
+
+p {
+  margin: 8px;
+  color: var(--soft);
+  font-size: 12px;
+}

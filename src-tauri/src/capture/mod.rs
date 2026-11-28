@@ -8,7 +8,7 @@ mod color;
 mod grab;
 mod mixer;
 mod ocr;
-mod picture;
+pub(crate) mod picture;
 mod platform;
 mod record;
 

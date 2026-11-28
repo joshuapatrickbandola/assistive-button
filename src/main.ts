@@ -108,6 +108,10 @@ async function main() {
   });
   window.addEventListener("contextmenu", (event) => event.preventDefault());
 
+  await invoke("clipboard_set_enabled", { enabled: settings.clipboardHistory.enabled }).catch(
+    (error) => console.warn(error),
+  );
+
   const configure = () =>
     invoke("stage_init", {
       config: { ...settings.button, reduceMotion: reducedMotion.matches },

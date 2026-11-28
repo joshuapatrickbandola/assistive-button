@@ -51,6 +51,12 @@ pub fn run() {
             timer::timer_toggle,
             note::note_load,
             note::note_update,
+            clipboard::clipboard_set_enabled,
+            clipboard::clipboard_enabled,
+            clipboard::clipboard_items,
+            clipboard::clipboard_thumbnail,
+            clipboard::clipboard_copy,
+            clipboard::clipboard_clear,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,
@@ -78,6 +84,7 @@ pub fn run() {
         .manage(mic::Mic::default())
         .manage(timer::Timer::default())
         .manage(note::Note::default())
+        .manage(clipboard::Clipboard::default())
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
             let window = app
@@ -86,8 +93,15 @@ pub fn run() {
             app.manage(stage::start(window.clone()));
             let handle = app.handle().clone();
             let overlay = window.clone();
-            hook::install(&window, move || {
-                handle.state::<stage::Stage>().displays_changed(&overlay);
+            let copies = clipboard::start(app.handle().clone());
+            hook::install(&window, move |event| match event {
+                hook::Event::Display => {
+                    handle.state::<stage::Stage>().displays_changed(&overlay);
+                }
+                // The worker only ends with the app.
+                hook::Event::Clipboard => {
+                    let _ = copies.send(());
+                }
             })?;
             let handle = app.handle().clone();
             window.on_window_event(move |event| {

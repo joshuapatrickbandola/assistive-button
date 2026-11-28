@@ -30,6 +30,8 @@ pub enum Kind {
     Levels,
     /// The quick note.
     Note,
+    /// Clipboard history.
+    Clipboard,
 }
 
 impl Kind {
@@ -40,6 +42,7 @@ impl Kind {
             Kind::Launch => "launch",
             Kind::Levels => "levels",
             Kind::Note => "note",
+            Kind::Clipboard => "clipboard",
         }
     }
 
@@ -52,6 +55,8 @@ impl Kind {
             // A heading and one line for each slider.
             Kind::Levels => (300.0, 48.0 + 36.0 * f64::from(rows.clamp(1, 2))),
             Kind::Note => (300.0, 240.0),
+            // Longer histories scroll.
+            Kind::Clipboard => (300.0, 360.0),
         }
     }
 
@@ -62,7 +67,7 @@ impl Kind {
             Kind::Music | Kind::Levels => media::watch(app, WATCHER, active),
             // Whatever closed it, what was typed reaches the file.
             Kind::Note if !active => note::flush(app),
-            Kind::Launch | Kind::Note => {}
+            Kind::Launch | Kind::Note | Kind::Clipboard => {}
         }
     }
 

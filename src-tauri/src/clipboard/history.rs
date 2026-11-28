@@ -78,6 +78,13 @@ impl History {
         true
     }
 
+    /// Moves the item with this id to the front, if it is still there.
+    pub fn move_to_top(&mut self, id: u64) {
+        if let Some(key) = self.get(id).map(|item| item.key) {
+            self.promote(key);
+        }
+    }
+
     /// Puts a copy at the front; a repeat only moves. Returns whether the list
     /// changed.
     pub fn add(&mut self, key: u64, content: Content) -> bool {
@@ -111,10 +118,6 @@ impl History {
                 used -= item.content.image_bytes();
             }
         }
-    }
-
-    pub fn remove(&mut self, id: u64) {
-        self.items.retain(|item| item.id != id);
     }
 
     pub fn clear(&mut self) {
@@ -193,18 +196,17 @@ mod tests {
     }
 
     #[test]
-    fn items_can_be_removed_or_all_cleared() {
+    fn an_item_can_be_moved_up_and_all_can_be_cleared() {
         let mut history = History::default();
-        add_text(&mut history, "keep");
-        add_text(&mut history, "drop");
-        let id = history.items().next().unwrap().id;
-        history.remove(id);
-        assert_eq!(texts(&history), ["keep"]);
-        assert!(history.get(id).is_none());
-        // Ids are never reused, so an old one cannot name a new item.
-        add_text(&mut history, "later");
-        assert!(history.get(id).is_none());
+        add_text(&mut history, "first");
+        add_text(&mut history, "second");
+        let first = history.items().last().unwrap().id;
+        history.move_to_top(first);
+        assert_eq!(texts(&history), ["first", "second"]);
         history.clear();
         assert_eq!(history.items().count(), 0);
+        // Ids are never reused, so an old one cannot name a new item.
+        add_text(&mut history, "later");
+        assert!(history.get(first).is_none());
     }
 }

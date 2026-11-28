@@ -1,3 +1,4 @@
+import { clipboardHistory } from "./clipboard-history";
 import { colorPicker } from "./color-picker";
 import { customShortcuts } from "./custom-shortcuts";
 import { darkMode } from "./dark-mode";
@@ -31,6 +32,7 @@ export const actions: Action[] = [
   colorPicker,
   quickNote,
   focusTimer,
+  clipboardHistory,
   levels,
   micMute,
   keepAwake,
