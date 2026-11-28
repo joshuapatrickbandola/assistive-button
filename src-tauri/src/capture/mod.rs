@@ -97,7 +97,7 @@ pub struct Selection {
 }
 
 /// `folder` if given, otherwise `Pictures\AssistiveButton`.
-fn target_folder(app: &AppHandle, folder: &str) -> Result<PathBuf, String> {
+pub fn target_folder(app: &AppHandle, folder: &str) -> Result<PathBuf, String> {
     if !folder.trim().is_empty() {
         return Ok(PathBuf::from(folder.trim()));
     }

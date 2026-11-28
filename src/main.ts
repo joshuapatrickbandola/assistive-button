@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { availableActions } from "./actions";
 import { Director, type Scene } from "./liquid/director";
 import { ActionMenu, type MenuRequest } from "./menu/menu";
 import { RecordingIndicator } from "./recording/indicator";
@@ -31,7 +32,12 @@ async function main() {
   const menu = new ActionMenu(document.querySelector<HTMLDivElement>("#menu")!, {
     setShapes: (shapes) => void invoke("stage_menu_shapes", { shapes }),
     dismiss: () => void invoke("stage_menu_close", { restore: true }),
-    openList: (group) => console.warn(`no panel for ${group.id} yet`),
+    openList: (group) => {
+      window.setTimeout(async () => {
+        const rows = (await availableActions()).filter((a) => a.group === group.id).length;
+        await invoke("panel_open", { kind: group.id, rows });
+      }, ACTION_DELAY_MS);
+    },
     run: (action) => {
       window.setTimeout(() => {
         // The button pulses to confirm the choice.

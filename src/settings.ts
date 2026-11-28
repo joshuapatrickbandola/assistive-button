@@ -26,6 +26,13 @@ export interface Settings {
     /** While the button is out, ring it with the current track's progress. */
     progressRing: boolean;
   };
+  /** The Launch list. Downloads and Screenshots are always on it. */
+  launch: {
+    /** More folders, as full paths. Write `\\` for each backslash, or use `/`. */
+    folders: { label: string; path: string }[];
+    /** Up to six apps, files or links, such as `https://example.com`. */
+    favorites: { label: string; target: string }[];
+  };
   capture: {
     /** Where captures are saved. Empty means Pictures\\AssistiveButton. */
     folder: string;
@@ -51,6 +58,10 @@ export const defaultSettings: Settings = {
   },
   menu: { layout: "radial", shortcut: "Ctrl+Alt+B" },
   media: { progressRing: false },
+  launch: {
+    folders: [],
+    favorites: [],
+  },
   capture: {
     folder: "",
     recording: { systemAudio: true, microphone: false, fps: 30 },

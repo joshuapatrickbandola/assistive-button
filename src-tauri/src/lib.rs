@@ -3,6 +3,7 @@ mod controller;
 mod cursor;
 mod edge;
 mod hook;
+mod launch;
 mod media;
 mod panel;
 mod popup;
@@ -32,6 +33,8 @@ pub fn run() {
             power::show_desktop,
             power::dark_mode_get,
             power::dark_mode_set,
+            launch::launch_folder,
+            launch::launch_open,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,

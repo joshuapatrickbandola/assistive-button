@@ -25,6 +25,7 @@ const WATCHER: &str = "panel";
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Music,
+    Launch,
 }
 
 impl Kind {
@@ -32,13 +33,16 @@ impl Kind {
     fn page(self) -> &'static str {
         match self {
             Kind::Music => "music",
+            Kind::Launch => "launch",
         }
     }
 
     /// Width and height in logical pixels. `rows` sizes panels that are lists.
-    fn size(self, _rows: u32) -> (f64, f64) {
+    fn size(self, rows: u32) -> (f64, f64) {
         match self {
             Kind::Music => (312.0, 156.0),
+            // A heading and one line for each row; longer lists scroll.
+            Kind::Launch => (260.0, 44.0 + 36.0 * f64::from(rows.clamp(1, 9))),
         }
     }
 
@@ -46,6 +50,7 @@ impl Kind {
     fn set_active(self, app: &AppHandle, active: bool) {
         match self {
             Kind::Music => media::watch(app, WATCHER, active),
+            Kind::Launch => {}
         }
     }
 }
@@ -239,10 +244,11 @@ pub fn close(app: &AppHandle, restore: bool) {
     closed(app, &label);
 }
 
-/// Closes the panel, for Escape or its close button.
+/// Closes the panel, for Escape or its close button. `restore` is false when
+/// something else is about to take the keyboard, such as an app just opened.
 #[tauri::command]
-pub fn panel_close(app: AppHandle) {
-    close(&app, true);
+pub fn panel_close(app: AppHandle, restore: Option<bool>) {
+    close(&app, restore.unwrap_or(true));
 }
 
 #[cfg(test)]
