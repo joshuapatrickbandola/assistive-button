@@ -58,8 +58,27 @@ test("turns away from corners", () => {
     ["top", { left: -1855, top: -24, right: 64, bottom: 1056 }],
   ];
   for (const [edge, bounds] of corners) {
-    const points = radialLayout(4, edge, bounds);
-    check(points, bounds, `${edge} corner ${JSON.stringify(bounds)}`);
+    // Up to seven, the most a group needs with its Back item.
+    for (let count = 1; count <= 7; count++) {
+      const points = radialLayout(count, edge, bounds);
+      assert.equal(points.length, count);
+      check(points, bounds, `${edge} corner x${count} ${JSON.stringify(bounds)}`);
+    }
+  }
+});
+
+test("fits a full ring of seven along an edge", () => {
+  for (const edge of Object.keys(middleOf) as EdgeName[]) {
+    check(radialLayout(7, edge, middleOf[edge]), middleOf[edge], `${edge} x7`);
+  }
+});
+
+test("keeps every item within the window's reach", () => {
+  const tight: Bounds = { left: -24, top: -64, right: 1896, bottom: 968 };
+  for (let count = 1; count <= 7; count++) {
+    for (const point of radialLayout(count, "left", tight)) {
+      assert.ok(Math.hypot(point.x, point.y) + ITEM_RADIUS <= 124, `x${count}`);
+    }
   }
 });
 

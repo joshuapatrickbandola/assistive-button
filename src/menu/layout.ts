@@ -26,6 +26,14 @@ const MIN_DISTANCE = 72;
 /** The overlay window has no room for a wider ring than this. */
 export const MAX_DISTANCE = 96;
 
+/**
+ * The two distances of a staggered ring, used when one ring would overlap. The
+ * inner one still clears the button; the outer one still fits in the window.
+ */
+const STAGGER: [number, number] = [66, 103];
+/** Closest two item centres may be. */
+const NO_TOUCH = 2 * ITEM_RADIUS + 2;
+
 /** Degrees, pointing from each edge into the screen. */
 const INWARD: Record<EdgeName, number> = { left: 0, top: 90, right: 180, bottom: -90 };
 
@@ -62,10 +70,37 @@ function freeArc(distance: number, base: number, bounds: Bounds): [number, numbe
   return runs[0] ?? null;
 }
 
+function overlaps(points: Point[]): boolean {
+  return points.some((a, i) =>
+    points.slice(i + 1).some((b) => Math.hypot(a.x - b.x, a.y - b.y) < NO_TOUCH),
+  );
+}
+
+/**
+ * Items alternating between two distances, spread over the angles that are free
+ * at both. `null` if that does not keep them apart.
+ */
+function staggered(count: number, base: number, bounds: Bounds): Point[] | null {
+  const inner = freeArc(STAGGER[0], base, bounds);
+  const outer = freeArc(STAGGER[1], base, bounds);
+  if (!inner || !outer || count < 2) return null;
+  const start = Math.max(inner[0], outer[0]);
+  const end = Math.min(inner[1], outer[1]);
+  if (end <= start) return null;
+  const wanted = (2 * Math.asin(NO_TOUCH / (2 * STAGGER[0])) * 180) / Math.PI / 2;
+  const step = Math.min(wanted * 1.1, (end - start) / (count - 1));
+  const first = Math.min(Math.max((-step * (count - 1)) / 2, start), end - step * (count - 1));
+  const points = Array.from({ length: count }, (_, i) =>
+    at(STAGGER[i % 2], base + first + i * step),
+  );
+  return overlaps(points) ? null : points;
+}
+
 /**
  * Fans `count` items around the button, towards the inside of the screen and
  * turned away from anything in the way. They are ordered left to right or top to
- * bottom. If even the widest ring is too small they are squeezed closer.
+ * bottom. If even the widest ring is too small they are staggered, and only if
+ * that fails too are they squeezed closer.
  */
 export function radialLayout(count: number, edge: EdgeName, bounds: Bounds): Point[] {
   if (count <= 0) return [];
@@ -89,7 +124,8 @@ export function radialLayout(count: number, edge: EdgeName, bounds: Bounds): Poi
         count > 1
           ? Math.min(Math.max(-span / 2, start), end - span)
           : Math.min(Math.max(0, start), end);
-      const points = Array.from({ length: count }, (_, i) => at(radius, base + first + i * step));
+      const ring = Array.from({ length: count }, (_, i) => at(radius, base + first + i * step));
+      const points = (overlaps(ring) && staggered(count, base, bounds)) || ring;
       return reversed ? points.reverse() : points;
     }
   }
