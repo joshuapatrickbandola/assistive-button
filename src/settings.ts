@@ -26,6 +26,8 @@ export interface Settings {
     /** While the button is out, ring it with the current track's progress. */
     progressRing: boolean;
   };
+  /** What the color picker puts on the clipboard. */
+  colorPicker: { copyAs: "hex" | "rgb" };
   /** The focus timer: work, then a break, then it stops. */
   timer: { focusMinutes: number; breakMinutes: number };
   /** The Launch list. Downloads and Screenshots are always on it. */
@@ -60,6 +62,7 @@ export const defaultSettings: Settings = {
   },
   menu: { layout: "radial", shortcut: "Ctrl+Alt+B" },
   media: { progressRing: false },
+  colorPicker: { copyAs: "hex" },
   timer: { focusMinutes: 25, breakMinutes: 5 },
   launch: {
     folders: [],

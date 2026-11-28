@@ -4,6 +4,7 @@
 //! the screen is recorded, the button is left out of the video and shows it.
 
 mod audio;
+mod color;
 mod grab;
 mod mixer;
 mod picture;
@@ -47,6 +48,25 @@ enum Purpose {
         handle: isize,
         options: record::Options,
     },
+    Color {
+        format: color::Format,
+    },
+}
+
+/// A tool that works on something picked from the frozen screen.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Tool {
+    /// Copy a pixel's colour.
+    Color { format: color::Format },
+}
+
+impl Tool {
+    fn purpose(self) -> Purpose {
+        match self {
+            Tool::Color { format } => Purpose::Color { format },
+        }
+    }
 }
 
 /// A frozen frame waiting for the user to pick a region.
@@ -314,16 +334,14 @@ pub fn selector_image(captures: State<'_, Captures>) -> Result<tauri::ipc::Respo
     Ok(tauri::ipc::Response::new(bytes))
 }
 
-/// Whether the open selector is choosing what to record.
+/// What the open selector is picking, which decides how it looks and behaves.
 #[tauri::command]
-pub fn selector_is_recording(captures: State<'_, Captures>) -> bool {
-    matches!(
-        captures.lock().pending,
-        Some(Pending {
-            purpose: Purpose::Recording { .. },
-            ..
-        })
-    )
+pub fn selector_purpose(captures: State<'_, Captures>) -> &'static str {
+    match captures.lock().pending.as_ref().map(|p| &p.purpose) {
+        Some(Purpose::Recording { .. }) => "recording",
+        Some(Purpose::Color { .. }) => "color",
+        Some(Purpose::Screenshot) | None => "screenshot",
+    }
 }
 
 /// The user picked a region, or cancelled with `None`.
@@ -359,10 +377,79 @@ pub async fn selector_done(app: AppHandle, selection: Option<Selection>) {
                 }
             }
         }
+        (Some(s), Purpose::Color { format }) => {
+            if let Some(color) = color::Color::at(&pending.picture, s.x, s.y) {
+                finish_color(&app, color, format, pending.monitor);
+            }
+            app.state::<Captures>().lock().busy = false;
+        }
         (None, _) => app.state::<Captures>().lock().busy = false,
     }
     // A recording holds the button out by itself.
     app.state::<Stage>().hold(SELECTING, false);
+}
+
+/// Puts text on the clipboard.
+fn copy_text(text: &str) -> Result<(), arboard::Error> {
+    arboard::Clipboard::new()?.set_text(text)
+}
+
+/// A toast about something that is not a file.
+fn announce(app: &AppHandle, monitor: Rect, title: String, detail: String) {
+    show_toast(
+        app,
+        monitor,
+        Toast {
+            title,
+            detail,
+            has_file: false,
+            seconds: TOAST_SECONDS,
+        },
+    );
+}
+
+fn finish_color(app: &AppHandle, color: color::Color, format: color::Format, monitor: Rect) {
+    let copied = color.write(format);
+    let title = match copy_text(&copied) {
+        Ok(()) => format!("Copied {copied}"),
+        Err(error) => {
+            eprintln!("could not copy the colour: {error}");
+            "Colour picked, but not copied".into()
+        }
+    };
+    let detail = format!("{}   {}", color.hex(), color.rgb());
+    announce(app, monitor, title, detail);
+}
+
+/// Freezes the button's monitor for the user to pick something on it.
+#[tauri::command]
+pub async fn capture_tool(app: AppHandle, tool: Tool) -> Result<(), String> {
+    let Some((handle, monitor)) = claim_monitor(&app)? else {
+        return Ok(());
+    };
+    let previous_focus = system::foreground_window();
+    let result = grab_without_button(&app, handle).and_then(|picture| {
+        let pending = Pending {
+            picture,
+            monitor,
+            folder: PathBuf::new(),
+            previous_focus,
+            purpose: tool.purpose(),
+        };
+        // Stays busy until the selector reports back.
+        select_region(&app, pending)
+    });
+    if let Err(error) = &result {
+        {
+            let captures = app.state::<Captures>();
+            let mut inner = captures.lock();
+            inner.pending = None;
+            inner.busy = false;
+        }
+        app.state::<Stage>().hold(SELECTING, false);
+        report_failure(&app, monitor, error.clone());
+    }
+    result
 }
 
 /// Ends the screen recording, if one is running.

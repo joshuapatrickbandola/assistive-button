@@ -1,3 +1,4 @@
+import { colorPicker } from "./color-picker";
 import { customShortcuts } from "./custom-shortcuts";
 import { darkMode } from "./dark-mode";
 import { focusTimer } from "./focus-timer";
@@ -24,6 +25,7 @@ export const actions: Action[] = [
   screenshotFull,
   recordRegion,
   recordScreen,
+  colorPicker,
   focusTimer,
   levels,
   micMute,
