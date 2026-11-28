@@ -26,6 +26,8 @@ export interface Settings {
     /** While the button is out, ring it with the current track's progress. */
     progressRing: boolean;
   };
+  /** The focus timer: work, then a break, then it stops. */
+  timer: { focusMinutes: number; breakMinutes: number };
   /** The Launch list. Downloads and Screenshots are always on it. */
   launch: {
     /** More folders, as full paths. Write `\\` for each backslash, or use `/`. */
@@ -58,6 +60,7 @@ export const defaultSettings: Settings = {
   },
   menu: { layout: "radial", shortcut: "Ctrl+Alt+B" },
   media: { progressRing: false },
+  timer: { focusMinutes: 25, breakMinutes: 5 },
   launch: {
     folders: [],
     favorites: [],

@@ -1,5 +1,6 @@
 import { customShortcuts } from "./custom-shortcuts";
 import { darkMode } from "./dark-mode";
+import { focusTimer } from "./focus-timer";
 import { keepAwake } from "./keep-awake";
 import { levels } from "./levels";
 import { lockScreen } from "./lock-screen";
@@ -23,6 +24,7 @@ export const actions: Action[] = [
   screenshotFull,
   recordRegion,
   recordScreen,
+  focusTimer,
   levels,
   micMute,
   keepAwake,

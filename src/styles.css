@@ -58,6 +58,25 @@ body {
   display: none;
 }
 
+/* The focus timer: the ring empties as the time runs out. */
+#status-arc {
+  stroke: rgb(255 159 10);
+  stroke-width: 3;
+  /* A rounded end would show a dot when nothing is left. */
+  stroke-linecap: butt;
+}
+
+#status-timer.break #status-arc {
+  stroke: rgb(48 209 88);
+}
+
+#status-time {
+  fill: white;
+  font: 600 13px "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+}
+
 /* A red, crossed-out microphone. */
 #status-mic path {
   stroke: rgb(255 69 58);

@@ -66,15 +66,26 @@ async function main() {
     document.querySelector<SVGSVGElement>("#status")!,
     settings.button.size,
   );
-  await listen<LiveStatus>("status", ({ payload }) => status.update(payload));
-  status.update(await invoke<LiveStatus>("live_status"));
+  // The timer and the recording each take the music ring's place.
+  let recordingNow = false;
+  let timing = false;
+  const applyStatus = (live: LiveStatus) => {
+    timing = live.timer !== null;
+    ring?.suppress(recordingNow || timing);
+    status.update(live);
+  };
+  await listen<LiveStatus>("status", ({ payload }) => applyStatus(payload));
+  applyStatus(await invoke<LiveStatus>("live_status"));
 
   await listen<BackendScene>("scene", ({ payload }) => {
     status.follow(payload);
     // The ring belongs to a button that is out, not to a bump or a goodbye.
     if (payload.kind === "free") ring?.show(payload.dx, payload.dy);
     else if (["bump", "retract", "absorb", "clear"].includes(payload.kind)) ring?.hide();
-    else if (payload.kind === "recording") ring?.suppress(payload.active);
+    else if (payload.kind === "recording") {
+      recordingNow = payload.active;
+      ring?.suppress(recordingNow || timing);
+    }
 
     if (payload.kind === "menu-open") void menu.open(payload);
     else if (payload.kind === "menu-close") menu.close();

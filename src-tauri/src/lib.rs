@@ -15,6 +15,7 @@ mod shape;
 mod shortcut;
 mod stage;
 mod system;
+mod timer;
 
 use tauri::{Manager, WindowEvent};
 
@@ -44,6 +45,8 @@ pub fn run() {
             mic::mic_available,
             mic::mic_muted_get,
             mic::mic_set_muted,
+            timer::timer_active,
+            timer::timer_toggle,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,
@@ -67,6 +70,7 @@ pub fn run() {
         .manage(panel::Panel::default())
         .manage(live::Live::default())
         .manage(mic::Mic::default())
+        .manage(timer::Timer::default())
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
             let window = app

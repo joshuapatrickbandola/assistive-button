@@ -103,6 +103,20 @@ pub fn foreground_window() -> isize {
 #[cfg(not(windows))]
 pub fn activate_window(_handle: isize) {}
 
+/// The Windows notification sound, as set in the sound settings.
+#[cfg(windows)]
+pub fn alert_sound() {
+    use windows::Win32::System::Diagnostics::Debug::MessageBeep;
+    use windows::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK;
+    // SAFETY: takes a sound type only; it plays in the background.
+    if let Err(error) = unsafe { MessageBeep(MB_ICONASTERISK) } {
+        eprintln!("could not play the alert sound: {error}");
+    }
+}
+
+#[cfg(not(windows))]
+pub fn alert_sound() {}
+
 /// Edges of a monitor that hold a taskbar, whether it reserves space or hides.
 pub fn taskbar_edges(bounds: Rect, work_area: Rect) -> Vec<Edge> {
     let reserved = |edge| match edge {

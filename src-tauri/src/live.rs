@@ -7,11 +7,13 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::stage::Stage;
+use crate::timer::{Timer, View};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub mic_muted: bool,
+    pub timer: Option<View>,
 }
 
 #[derive(Default)]
@@ -41,8 +43,24 @@ pub fn set_mic_muted(app: &AppHandle, muted: bool) {
     publish(app, "mic", muted, status);
 }
 
+/// The focus timer started, moved to its next phase or ended.
+pub fn timer_changed(app: &AppHandle) {
+    let view = app.state::<Timer>().view();
+    let active = view.is_some();
+    let status = {
+        let live = app.state::<Live>();
+        let mut status = live.lock();
+        status.timer = view;
+        status.clone()
+    };
+    publish(app, "timer", active, status);
+}
+
 /// The current state, for a UI that has just loaded.
 #[tauri::command]
-pub fn live_status(live: State<'_, Live>) -> Status {
-    live.lock().clone()
+pub fn live_status(live: State<'_, Live>, timer: State<'_, Timer>) -> Status {
+    let mut status = live.lock().clone();
+    // The time left has moved on since the last report.
+    status.timer = timer.view();
+    status
 }
