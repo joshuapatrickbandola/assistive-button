@@ -15,6 +15,7 @@ async function open(action: Action, button: HTMLButtonElement) {
     button.classList.add("failed");
     button.title = reason;
     button.querySelector("span")!.textContent = reason;
+    button.scrollIntoView({ block: "nearest" });
   }
 }
 
