@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 5 in progress (quick actions, stage 3 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 5 (quick actions) built, in testing. See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -37,7 +37,7 @@ The menu also closes when you choose an action, click the button again, drag it,
 | Item | Holds |
 |---|---|
 | **Capture** | Region and full-screen screenshots and recordings |
-| **Tools** | Text from screen, color picker, quick note, focus timer |
+| **Tools** | Text from screen, color picker, quick note, focus timer, clipboard history (when turned on) |
 | **System** | Volume and brightness, mute microphone, keep awake, dark mode, show desktop, lock screen |
 | **Launch** | A list of folders and your favorites |
 | **Music** | The music panel |
@@ -63,6 +63,19 @@ The note is **unencrypted** plain text in `%APPDATA%\com.assistivebutton.app\qui
 **Tools > Focus timer** starts 25 minutes of focus, followed by a 5-minute break. Choose it again to stop. While it runs, the button stays out with a ring that empties (orange for focus, green for the break) and the minutes left, or seconds in the last minute. When each part ends, the Windows notification sound plays and a notice appears. It is the app's own popup, not a Windows notification.
 
 Lengths are set by `timer.focusMinutes` and `timer.breakMinutes` in `src/settings.ts` (0.1 to 180). Quitting the app ends the timer.
+
+### Clipboard history
+
+**Off by default.** To turn it on, set `clipboardHistory: { enabled: true }` in `src/settings.ts` (in the defaults near the bottom of the file) and restart the app. **Tools > Clipboard history** then lists the last 20 things you copied, newest first. Choose one to copy it again; the list closes and your app gets the keyboard back, ready to paste. **Clear all** empties the list and leaves the clipboard as it is.
+
+- **It is kept in memory only.** The history is never written to a file, and quitting the app forgets it. (Windows itself can move any app's memory to its page or hibernation file.)
+- It starts empty: only what is copied while the app is running and the setting is on is listed. That includes the screenshots, colors and text this app copies.
+- **Apps can keep a copy out of it.** Anything marked with `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` set to 0, or `Clipboard Viewer Ignore` is never read. Many password managers add these marks, but **not every app does, so a password or other secret can still appear in the list.** Use Clear all, or leave the feature off, if that matters.
+- It keeps text and pictures, not files. Text is kept without formatting, and when a copy holds both text and a picture, only the text is kept.
+- Text over 200 KB is skipped. So are pictures over 16 megapixels, or over 10 MB once compressed. All pictures together are limited to 40 MB; the oldest make way.
+- Arrow keys move through the list, `Enter` copies and `Esc` closes. It also closes when you click elsewhere.
+
+This is separate from the Windows clipboard history (`Win+V`) and does not change it.
 
 ### System
 
@@ -196,7 +209,7 @@ The 3-second timer restarts while the button is hovered or dragged, and does not
 
 ## Permissions and privacy
 
-No admin rights are needed. To find the screen edges, the app uses a low-level mouse hook (`WH_MOUSE_LL`). It only observes the pointer position and button presses; nothing is changed, stored or sent. Some security software is wary of such hooks.
+No admin rights are needed. The app sends nothing over the network itself; links in your Launch list open in your browser. [Clipboard history](#clipboard-history) is off unless you turn it on, and the [quick note](#quick-note) is saved unencrypted. To find the screen edges, the app uses a low-level mouse hook (`WH_MOUSE_LL`). It only observes the pointer position and button presses; nothing is changed, stored or sent. Some security software is wary of such hooks.
 
 ## Project layout
 
@@ -206,7 +219,7 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `src/menu/` radial menu and its layout (tests in `tests/`)
   - `src/selector/`, `src/toast/` the screen selector (with the color magnifier) and the popup
   - `src/recording/` the indicator drawn on the button
-  - `src/panel/` the music, launch, and volume and brightness panels; `src/media/` the progress ring
+  - `src/panel/` the music, launch, volume and brightness, quick note and clipboard history panels; `src/media/` the progress ring
   - `src/indicators/` the timer and microphone indicators
   - `src/settings.ts` settings module
 - `src-tauri/src/` Rust backend
@@ -216,6 +229,7 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
   - `shape.rs` which parts of the window accept clicks
   - `capture/` screenshots, recording (`record.rs`, `audio.rs`, `mixer.rs`), `ocr.rs` and `color.rs`
   - `note.rs` saving the quick note
+  - `clipboard/` the clipboard history, off by default
   - `media/` media controls and volume
   - `panel.rs`, `popup.rs` the panel and other short-lived windows
   - `power.rs`, `brightness.rs`, `mic.rs`, `launch.rs` the system and launch actions
@@ -223,12 +237,13 @@ No admin rights are needed. To find the screen edges, the app uses a low-level m
 
 ## Changelog
 
-### Phase 5: quick actions (in progress)
-- The menu is grouped: Capture, System, Launch and Music.
+### Phase 5: quick actions
+- The menu is grouped: Capture, Tools, System, Launch and Music.
 - Keep awake, dark mode, show desktop and lock screen.
 - A Launch list with folders and up to six favorites.
 - Volume and brightness sliders, microphone mute and a focus timer.
 - Text from screen, a color picker and a floating quick note.
+- Clipboard history, off by default and kept in memory only.
 - Fixed: a menu label could cover the button it named and block clicking it. Labels now sit beside their buttons and never take clicks. This needs a larger overlay window, about 9 MB more memory.
 - Fixed: failure notices showed buttons for opening a file.
 
