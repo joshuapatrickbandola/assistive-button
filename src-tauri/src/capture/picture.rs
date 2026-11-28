@@ -42,6 +42,64 @@ impl Picture {
         })
     }
 
+    /// `factor` times as large each way, blending between neighbouring pixels so
+    /// that edges stay smooth.
+    pub fn scaled(&self, factor: u32) -> Picture {
+        if factor <= 1 {
+            return self.clone();
+        }
+        let (width, height) = (self.width * factor, self.height * factor);
+        // Where a new pixel's centre falls among the old ones.
+        let source = |new: u32, size: u32| {
+            let at = ((new as f32 + 0.5) / factor as f32 - 0.5).clamp(0.0, (size - 1) as f32);
+            let low = at as u32;
+            (low, (low + 1).min(size - 1), at - low as f32)
+        };
+        let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+        for y in 0..height {
+            let (top, bottom, down) = source(y, self.height);
+            for x in 0..width {
+                let (left, right, across) = source(x, self.width);
+                for channel in 0..4 {
+                    let get = |x: u32, y: u32| {
+                        let at = (y * self.width + x) as usize * Self::BYTES_PER_PIXEL;
+                        f32::from(self.pixels[at + channel])
+                    };
+                    let upper = get(left, top) + (get(right, top) - get(left, top)) * across;
+                    let lower =
+                        get(left, bottom) + (get(right, bottom) - get(left, bottom)) * across;
+                    pixels.push((upper + (lower - upper) * down).round() as u8);
+                }
+            }
+        }
+        Picture {
+            width,
+            height,
+            pixels,
+        }
+    }
+
+    /// At least `side` pixels each way, filling any added space with the colour of
+    /// the top-left pixel, which is usually the background.
+    pub fn padded_to(&self, side: u32) -> Picture {
+        let (width, height) = (self.width.max(side), self.height.max(side));
+        if (width, height) == (self.width, self.height) {
+            return self.clone();
+        }
+        let fill = &self.pixels[..Self::BYTES_PER_PIXEL];
+        let mut pixels = fill.repeat(width as usize * height as usize);
+        let row = self.width as usize * Self::BYTES_PER_PIXEL;
+        for (line, source) in self.pixels.chunks_exact(row).enumerate() {
+            let at = line * width as usize * Self::BYTES_PER_PIXEL;
+            pixels[at..at + row].copy_from_slice(source);
+        }
+        Picture {
+            width,
+            height,
+            pixels,
+        }
+    }
+
     /// Writes a new PNG file; an existing file is never overwritten.
     fn write_png(&self, file: File) -> io::Result<()> {
         let mut encoder = png::Encoder::new(BufWriter::new(file), self.width, self.height);
@@ -134,6 +192,27 @@ mod tests {
         assert!(grid(10, 8).crop(3, 3, 0, 5).is_none());
         assert!(grid(10, 8).crop(10, 0, 5, 5).is_none());
         assert!(grid(10, 8).crop(-9, -9, 4, 4).is_none());
+    }
+
+    #[test]
+    fn scaling_keeps_corners_and_blends_between_pixels() {
+        let big = grid(2, 2).scaled(3);
+        assert_eq!((big.width, big.height), (6, 6));
+        assert_eq!(corner(&big), (0, 0));
+        assert_eq!(&big.pixels[big.pixels.len() - 4..], &[1, 1, 0, 255]);
+        assert_eq!(big.pixels.len(), 6 * 6 * 4);
+        assert!(grid(3, 3).scaled(1) == grid(3, 3));
+    }
+
+    #[test]
+    fn padding_adds_background_around_tiny_pictures() {
+        let padded = grid(3, 2).padded_to(5);
+        assert_eq!((padded.width, padded.height), (5, 5));
+        // The original stays at the top left.
+        assert!(padded.crop(0, 0, 3, 2).unwrap() == grid(3, 2));
+        let added = padded.crop(4, 4, 1, 1).unwrap();
+        assert_eq!(added.pixels, vec![0, 0, 0, 255]);
+        assert!(grid(60, 60).padded_to(48) == grid(60, 60));
     }
 
     #[test]

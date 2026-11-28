@@ -2,11 +2,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { pickColor } from "./loupe";
 
-type Purpose = "screenshot" | "recording" | "color";
+type Purpose = "screenshot" | "recording" | "color" | "text";
 
 const HINTS: Record<Purpose, string> = {
   screenshot: "Drag to select a region. Press Esc to cancel.",
   recording: "Drag to select the area to record. Press Esc to cancel.",
+  text: "Drag around the text to copy. Press Esc to cancel.",
   color: "Click a pixel to copy its colour. Arrow keys fine-tune, Enter picks, Esc cancels.",
 };
 

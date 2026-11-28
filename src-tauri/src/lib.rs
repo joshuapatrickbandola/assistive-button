@@ -60,6 +60,7 @@ pub fn run() {
             capture::selector_image,
             capture::selector_purpose,
             capture::capture_tool,
+            capture::ocr_available,
             capture::selector_done,
             popup::popup_ready,
             capture::toast_content,

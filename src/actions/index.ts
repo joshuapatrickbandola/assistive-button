@@ -14,6 +14,7 @@ import { recordScreen } from "./record-screen";
 import { screenshotFull } from "./screenshot-full";
 import { screenshotRegion } from "./screenshot-region";
 import { showDesktop } from "./show-desktop";
+import { textFromScreen } from "./text-from-screen";
 import type { Action } from "./types";
 
 /**
@@ -25,6 +26,7 @@ export const actions: Action[] = [
   screenshotFull,
   recordRegion,
   recordScreen,
+  textFromScreen,
   colorPicker,
   focusTimer,
   levels,

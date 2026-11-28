@@ -7,6 +7,7 @@ mod audio;
 mod color;
 mod grab;
 mod mixer;
+mod ocr;
 mod picture;
 mod platform;
 mod record;
@@ -51,6 +52,9 @@ enum Purpose {
     Color {
         format: color::Format,
     },
+    Text {
+        language: String,
+    },
 }
 
 /// A tool that works on something picked from the frozen screen.
@@ -59,12 +63,15 @@ enum Purpose {
 pub enum Tool {
     /// Copy a pixel's colour.
     Color { format: color::Format },
+    /// Copy the text inside a region.
+    Text { language: String },
 }
 
 impl Tool {
     fn purpose(self) -> Purpose {
         match self {
             Tool::Color { format } => Purpose::Color { format },
+            Tool::Text { language } => Purpose::Text { language },
         }
     }
 }
@@ -340,6 +347,7 @@ pub fn selector_purpose(captures: State<'_, Captures>) -> &'static str {
     match captures.lock().pending.as_ref().map(|p| &p.purpose) {
         Some(Purpose::Recording { .. }) => "recording",
         Some(Purpose::Color { .. }) => "color",
+        Some(Purpose::Text { .. }) => "text",
         Some(Purpose::Screenshot) | None => "screenshot",
     }
 }
@@ -383,6 +391,12 @@ pub async fn selector_done(app: AppHandle, selection: Option<Selection>) {
             }
             app.state::<Captures>().lock().busy = false;
         }
+        (Some(s), Purpose::Text { language }) => {
+            if let Some(part) = pending.picture.crop(s.x, s.y, s.width, s.height) {
+                finish_text(&app, part, language, pending.monitor);
+            }
+            app.state::<Captures>().lock().busy = false;
+        }
         (None, _) => app.state::<Captures>().lock().busy = false,
     }
     // A recording holds the button out by itself.
@@ -419,6 +433,38 @@ fn finish_color(app: &AppHandle, color: color::Color, format: color::Format, mon
     };
     let detail = format!("{}   {}", color.hex(), color.rgb());
     announce(app, monitor, title, detail);
+}
+
+/// Reads the text in `part`, copies it and shows how it starts.
+fn finish_text(app: &AppHandle, part: Picture, language: String, monitor: Rect) {
+    // On a thread of its own, set up for the Windows recognition calls.
+    let result = thread::spawn(move || {
+        wasapi::initialize_mta()
+            .ok()
+            .map_err(|error| error.to_string())?;
+        ocr::read(&part, &language)
+    })
+    .join()
+    .unwrap_or_else(|_| Err("text recognition failed".into()));
+    let (title, detail) = match result {
+        Ok(text) if text.trim().is_empty() => {
+            ("No text found".into(), "The clipboard is unchanged.".into())
+        }
+        Ok(text) => match copy_text(&text) {
+            Ok(()) => ("Text copied".into(), ocr::preview(&text)),
+            Err(error) => ("Text read, but not copied".into(), error.to_string()),
+        },
+        Err(error) => ("Could not read the text".into(), error),
+    };
+    announce(app, monitor, title, detail);
+}
+
+/// Whether text recognition works here.
+#[tauri::command]
+pub async fn ocr_available() -> bool {
+    thread::spawn(|| wasapi::initialize_mta().ok().is_ok() && ocr::available())
+        .join()
+        .unwrap_or(false)
 }
 
 /// Freezes the button's monitor for the user to pick something on it.
