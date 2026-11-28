@@ -24,6 +24,8 @@ pub fn run() {
             shortcut::set_shortcut,
             stage::stage_menu_shapes,
             stage::stage_menu_close,
+            media::panel::media_panel_open,
+            media::panel::media_panel_close,
             media::media_state,
             media::media_art,
             media::media_command,
@@ -34,13 +36,14 @@ pub fn run() {
             capture::selector_image,
             capture::selector_is_recording,
             capture::selector_done,
-            capture::popup_ready,
+            popup::popup_ready,
             capture::toast_content,
             capture::toast_action,
             capture::toast_close,
         ])
         .manage(capture::Captures::default())
         .manage(media::Media::default())
+        .manage(media::panel::Panel::default())
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
             let window = app

@@ -17,7 +17,7 @@ use std::thread;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Manager, State, WindowEvent};
 
 use crate::edge::Rect;
 use crate::popup;
@@ -219,15 +219,8 @@ fn abandon(app: &AppHandle) {
     app.state::<Stage>().hold(SELECTING, false);
 }
 
-/// Focus also moves between a window and its web view, so check who has it.
 fn cancel_if_left(app: &AppHandle) {
-    let foreground = system::foreground_window();
-    let ours = app.webview_windows().values().any(|window| {
-        window
-            .hwnd()
-            .is_ok_and(|hwnd| hwnd.0 as isize == foreground)
-    });
-    if !ours && foreground != 0 {
+    if popup::focus_left_app(app) {
         popup::close_all(app, popup::SELECTOR);
         abandon(app);
     }
@@ -291,16 +284,6 @@ pub fn selector_image(captures: State<'_, Captures>) -> Result<tauri::ipc::Respo
     bytes.extend_from_slice(&picture.height.to_le_bytes());
     bytes.extend_from_slice(&picture.pixels);
     Ok(tauri::ipc::Response::new(bytes))
-}
-
-/// The calling popup has drawn itself. Only the selector takes the keyboard.
-#[tauri::command]
-pub fn popup_ready(window: WebviewWindow) -> Result<(), String> {
-    window.show().map_err(|error| error.to_string())?;
-    if window.label().starts_with(popup::SELECTOR) {
-        window.set_focus().map_err(|error| error.to_string())?;
-    }
-    Ok(())
 }
 
 /// Whether the open selector is choosing what to record.

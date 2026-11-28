@@ -1,3 +1,4 @@
+import { music } from "./music";
 import { recordRegion } from "./record-region";
 import { recordScreen } from "./record-screen";
 import { screenshotFull } from "./screenshot-full";
@@ -5,7 +6,7 @@ import { screenshotRegion } from "./screenshot-region";
 import type { Action } from "./types";
 
 /** The single central list of actions. Add, remove or reorder actions here only. */
-export const actions: Action[] = [screenshotRegion, screenshotFull, recordRegion, recordScreen];
+export const actions: Action[] = [screenshotRegion, screenshotFull, recordRegion, recordScreen, music];
 
 /** The actions that can be used right now. One that fails the check is left out. */
 export async function availableActions(all: Action[] = actions): Promise<Action[]> {

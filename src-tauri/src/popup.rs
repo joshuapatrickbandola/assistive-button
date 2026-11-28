@@ -10,9 +10,33 @@ use tauri::{
 };
 
 use crate::edge::Rect;
+use crate::system;
+
+/// True once another app has the keyboard. Focus also moves between a window and
+/// its web view, so losing it is not enough to tell.
+pub fn focus_left_app(app: &AppHandle) -> bool {
+    let foreground = system::foreground_window();
+    foreground != 0
+        && !app.webview_windows().values().any(|window| {
+            window
+                .hwnd()
+                .is_ok_and(|hwnd| hwnd.0 as isize == foreground)
+        })
+}
+
+/// The calling popup has drawn itself. Toasts never take the keyboard.
+#[tauri::command]
+pub fn popup_ready(window: WebviewWindow) -> Result<(), String> {
+    window.show().map_err(|error| error.to_string())?;
+    if !window.label().starts_with(TOAST) {
+        window.set_focus().map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
 
 pub const SELECTOR: &str = "selector";
 pub const TOAST: &str = "toast";
+pub const PANEL: &str = "panel";
 
 const TOAST_SIZE: (f64, f64) = (336.0, 96.0);
 const TOAST_MARGIN: f64 = 16.0;
