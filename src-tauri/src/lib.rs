@@ -3,6 +3,7 @@ mod controller;
 mod cursor;
 mod edge;
 mod hook;
+mod popup;
 mod shape;
 mod shortcut;
 mod stage;

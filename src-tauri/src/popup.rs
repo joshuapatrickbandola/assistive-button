@@ -1,6 +1,6 @@
-//! The short-lived windows used by captures: the region selector and the toast.
-//! They are created when needed and closed afterwards, so they cost nothing
-//! while the app is idle.
+//! Short-lived windows, such as the region selector and the toast. They are
+//! created when needed and closed afterwards, so they cost next to nothing while
+//! the app is idle.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -33,7 +33,7 @@ pub fn close_all(app: &AppHandle, kind: &str) {
 }
 
 /// Hidden until its page asks to be shown, which avoids a blank flash.
-fn build(app: &AppHandle, kind: &str, focusable: bool) -> tauri::Result<WebviewWindow> {
+pub fn build(app: &AppHandle, kind: &str, focusable: bool) -> tauri::Result<WebviewWindow> {
     WebviewWindowBuilder::new(
         app,
         label(kind),

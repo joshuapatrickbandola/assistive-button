@@ -8,7 +8,6 @@ mod grab;
 mod mixer;
 mod picture;
 mod platform;
-mod popup;
 mod record;
 
 use std::path::PathBuf;
@@ -21,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, WebviewWindow, WindowEvent};
 
 use crate::edge::Rect;
+use crate::popup;
 use crate::stage::Stage;
 use crate::system;
 use picture::Picture;
