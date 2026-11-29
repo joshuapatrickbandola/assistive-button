@@ -185,6 +185,13 @@ pub fn notify(app: &AppHandle, title: &str, detail: &str) {
     }
 }
 
+/// What to tell the user when nothing can be written to the save folder. The
+/// system's own words, which can mislead, go to the log.
+fn unusable_folder(error: &std::io::Error) -> String {
+    log_error!("could not use the save folder: {error}");
+    "The save folder can't be used. Choose another in Settings.".into()
+}
+
 /// Saves the picture, copies it and says how that went.
 fn finish(app: &AppHandle, picture: Picture, monitor: Rect, folder: PathBuf) {
     let stem = picture::file_stem("Screenshot", platform::local_time());
@@ -206,7 +213,7 @@ fn finish(app: &AppHandle, picture: Picture, monitor: Rect, folder: PathBuf) {
         Ok(path) => path
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
-        Err(error) => error.to_string(),
+        Err(error) => unusable_folder(error),
     };
     app.state::<Captures>().lock().last_saved = saved.as_ref().ok().cloned();
     show_toast(
@@ -594,7 +601,8 @@ fn recording_job(
     let area = record::video_area(area, monitor.width as u32, monitor.height as u32)
         .ok_or("that area is too small to record")?;
     let stem = picture::file_stem("Recording", platform::local_time());
-    let (path, _) = picture::new_file(folder, &stem, "mp4").map_err(|error| error.to_string())?;
+    let (path, _) =
+        picture::new_file(folder, &stem, "mp4").map_err(|error| unusable_folder(&error))?;
     Ok(record::Job {
         monitor: handle,
         area,
