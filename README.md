@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: version 1.0.0 built, in testing. See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note. [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md) lists what has yet to be tried by hand.
+Status: version 1.0.0. See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note. [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md) lists what has yet to be tried by hand.
 
 ## Features
 
