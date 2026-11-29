@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 6 (settings, autostart and tray). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 7 in progress (polish and release; stage 1 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -265,6 +265,16 @@ Starting at sign-in is `startup.launchAtLogin` (default `true`). The shortcut is
 
 The 3-second timer restarts while the button is hovered or dragged, and does not run while the menu is open. Features that need the button to stay out (a recording, a focus timer, muted mic) call the `stage_hold` command with a reason, and again with `active: false` when done.
 
+## When something goes wrong
+
+If an action or a panel fails, a notice says what did not work and why. A Launch item that cannot be opened says so in the list instead.
+
+Problems are also written to `app.log` in `%APPDATA%\com.assistivebutton.app`. When it reaches about 128 KB it becomes `app.old.log`, replacing any earlier one, so the two stay small. Nothing is sent anywhere.
+
+- The log holds the app's own messages and the system's error text, which can include **file and folder paths**, such as a Launch item's location. Look through it before sharing it.
+- It is not given clipboard contents or the quick note.
+- After a crash, the next start shows a notice. The log records where in the code it happened, but leaves out any message put together while running, since that could quote the text being worked on. A crash that kills the process outright, such as one inside Windows or a driver, leaves no trace.
+
 ## Permissions and privacy
 
 No admin rights are needed. The app sends nothing over the network itself; links in your Launch list open in your browser. [Clipboard history](#clipboard-history) is off unless you turn it on, and the [quick note](#quick-note) is saved unencrypted. To find the screen edges, the app uses a low-level mouse hook (`WH_MOUSE_LL`). It only observes the pointer position and button presses; nothing is changed, stored or sent. Some security software is wary of such hooks. To notice fullscreen apps it asks Windows for the notices the taskbar receives, and to be told when the front window changes; it looks only at that window's size, style and class. [Starting with Windows](#starting-with-windows) is on by default and adds a startup entry for your account.
@@ -293,9 +303,14 @@ No admin rights are needed. The app sends nothing over the network itself; links
   - `panel.rs`, `popup.rs` the panel and other short-lived windows
   - `power.rs`, `brightness.rs`, `mic.rs`, `launch.rs` the system and launch actions
   - `timer.rs` the focus timer; `live.rs` states that keep the button out
-  - `tray.rs` the tray icon and Quit; `autostart.rs` starting at sign-in; `fullscreen.rs` noticing fullscreen apps; `preferences.rs` the settings window and theme; `picker.rs` the folder and file dialog; `store.rs` the settings file
+  - `report.rs` the log, crash and failure notices; `tray.rs` the tray icon and Quit; `autostart.rs` starting at sign-in; `fullscreen.rs` noticing fullscreen apps; `preferences.rs` the settings window and theme; `picker.rs` the folder and file dialog; `store.rs` the settings file
 
 ## Changelog
+
+### Phase 7: polish and release (in progress)
+- A notice when an action or panel fails, in plain words.
+- A small local log of errors, and a notice after a crash.
+- Fixed: a screenshot of a region kept the button out for good if its selector could not open.
 
 ### Phase 6: settings, autostart and tray
 - Settings are saved in a JSON file and applied without a restart.
