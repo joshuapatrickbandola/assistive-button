@@ -48,6 +48,8 @@ async function main() {
     },
   });
 
+  menu.setStyle({ layout: settings.menu.layout, buttonRadius: settings.button.size / 2 });
+
   const recording = new RecordingIndicator(
     document.querySelector<HTMLDivElement>("#recording")!,
     settings.button.size,

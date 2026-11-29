@@ -112,6 +112,20 @@ body {
   outline: none;
 }
 
+/* The grid's backing. Its items need no outline of their own. */
+.menu-panel {
+  position: fixed;
+  box-sizing: border-box;
+  border: 1px solid var(--rim);
+  border-radius: 14px;
+  background: var(--surface);
+  animation: menu-fade 140ms ease backwards;
+}
+
+.menu-grid .menu-item:not(.active) {
+  border-color: transparent;
+}
+
 .menu-item,
 .menu-tooltip {
   position: fixed;

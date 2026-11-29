@@ -209,3 +209,98 @@ export function labelPosition(
   });
   return best;
 }
+
+/** Side of one cell of the grid; items sit in the middle of each. */
+const CELL = 2 * ITEM_RADIUS + GAP;
+/** Space between the outer cells and the edge of the grid's panel. */
+const PANEL_PADDING = 6;
+/** Space between the button and the grid's panel. */
+const PANEL_GAP = 10;
+
+export function gridColumns(count: number): number {
+  return count <= 1 ? 1 : count <= 4 ? 2 : 3;
+}
+
+/**
+ * Items in rows beside the button, on the inside of the screen, kept within the
+ * bounds along the edge. They are in reading order.
+ */
+export function gridLayout(
+  count: number,
+  edge: EdgeName,
+  bounds: Bounds,
+  buttonRadius = 24,
+): Point[] {
+  if (count <= 0) return [];
+  const columns = gridColumns(count);
+  const width = columns * CELL;
+  const height = Math.ceil(count / columns) * CELL;
+  const away = buttonRadius + PANEL_GAP + PANEL_PADDING;
+  const room = PANEL_PADDING + MARGIN;
+  const along = (length: number, low: number, high: number) =>
+    Math.min(Math.max(-length / 2, low + room), Math.max(low + room, high - room - length));
+  const sideways = edge === "left" || edge === "right";
+  const left = sideways
+    ? edge === "left"
+      ? away
+      : -away - width
+    : along(width, bounds.left, bounds.right);
+  const top = sideways
+    ? along(height, bounds.top, bounds.bottom)
+    : edge === "top"
+      ? away
+      : -away - height;
+  return Array.from({ length: count }, (_, i) => ({
+    x: left + CELL * ((i % columns) + 0.5),
+    y: top + CELL * (Math.floor(i / columns) + 0.5),
+  }));
+}
+
+/** The panel behind a grid of items, as its top-left corner and size. */
+export function gridPanel(items: Point[]): Point & Size {
+  const reach = CELL / 2 + PANEL_PADDING;
+  const xs = items.map((p) => p.x);
+  const ys = items.map((p) => p.y);
+  const x = Math.min(...xs) - reach;
+  const y = Math.min(...ys) - reach;
+  return { x, y, width: Math.max(...xs) + reach - x, height: Math.max(...ys) + reach - y };
+}
+
+/**
+ * Where a grid's label goes: below the panel, or above it if there is no room.
+ * Every item then stays in view.
+ */
+export function gridLabel(items: Point[], size: Size, area: Bounds): Point {
+  const panel = gridPanel(items);
+  const below = panel.y + panel.height + LABEL_GAP;
+  const y = below + size.height <= area.bottom ? below : panel.y - LABEL_GAP - size.height;
+  const x = panel.x + (panel.width - size.width) / 2;
+  return {
+    x: Math.min(Math.max(x, area.left), Math.max(area.left, area.right - size.width)),
+    y: Math.max(y, area.top),
+  };
+}
+
+/**
+ * The item an arrow key moves to in a grid. Left and right follow reading order;
+ * up and down stay in their column and wrap around it. From no selection (-1),
+ * forwards starts at the first item and back at the last.
+ */
+export function gridStep(
+  index: number,
+  key: "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown",
+  count: number,
+): number {
+  const forwards = key === "ArrowRight" || key === "ArrowDown";
+  if (index < 0) return forwards ? 0 : count - 1;
+  if (key === "ArrowRight" || key === "ArrowLeft") {
+    return (index + (forwards ? 1 : -1) + count) % count;
+  }
+  const columns = gridColumns(count);
+  const next = index + (forwards ? columns : -columns);
+  if (next >= 0 && next < count) return next;
+  const column = index % columns;
+  if (forwards) return column;
+  // The lowest item of this column.
+  return column + columns * Math.floor((count - 1 - column) / columns);
+}
