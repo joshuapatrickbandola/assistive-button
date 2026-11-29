@@ -10,6 +10,7 @@ use serde::Serialize;
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Where Windows records which entries the user has turned off.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+/// Must stay the product name: the uninstaller removes the entry of that name.
 const NAME: &str = "Assistive Button";
 
 /// Which registry values hold the entry. Tests use keys of their own.
@@ -281,6 +282,13 @@ mod tests {
             // SAFETY: removes only this test's own key.
             let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(&self.root)) };
         }
+    }
+
+    #[test]
+    fn the_entry_has_the_name_the_uninstaller_removes() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(config["productName"], NAME);
     }
 
     #[test]
