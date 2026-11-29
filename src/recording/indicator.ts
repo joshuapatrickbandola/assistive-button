@@ -20,6 +20,10 @@ export class RecordingIndicator {
     private size: number,
   ) {}
 
+  resize(size: number) {
+    this.size = size;
+  }
+
   /** Shows it on the button, which sits `dx`, `dy` from the window's centre. */
   show(dx: number, dy: number) {
     this.element.style.width = this.element.style.height = `${this.size}px`;

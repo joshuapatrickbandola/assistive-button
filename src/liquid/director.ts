@@ -79,6 +79,11 @@ export class Director {
     window.addEventListener("resize", () => this.wake());
   }
 
+  /** Takes effect from the next frame drawn. */
+  resize(size: number, pullThreshold: number) {
+    this.options = { ...this.options, size, pullThreshold };
+  }
+
   show(scene: Scene) {
     const now = performance.now();
     const reduced = this.options.reducedMotion();

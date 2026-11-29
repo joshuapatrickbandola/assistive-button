@@ -30,7 +30,13 @@ export class StatusIndicator {
     private element: SVGSVGElement,
     private size: number,
   ) {
-    element.style.width = element.style.height = `${size}px`;
+    this.resize(size);
+  }
+
+  resize(size: number) {
+    this.size = size;
+    this.element.style.width = this.element.style.height = `${size}px`;
+    this.draw();
   }
 
   /** Keeps track of the button from the backend's scenes. */
