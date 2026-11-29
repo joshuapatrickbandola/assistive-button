@@ -1,0 +1,10 @@
+<!--
+  The app's icon: the button, with a light rim so that it also shows on dark
+  backgrounds. The other files here are made from this one:
+    npm run tauri icon src-tauri/icons/icon.svg
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The rim is about a twelfth of the width, so it survives at 16px. -->
+  <circle cx="512" cy="512" r="480" fill="#ebebeb" />
+  <circle cx="512" cy="512" r="398" fill="#000000" />
+</svg>
