@@ -3,6 +3,7 @@
  * see `settings-schema.ts` for what it may hold.
  */
 import { invoke } from "@tauri-apps/api/core";
+import { reportProblem } from "./problems";
 import { checkSettings, type Settings } from "./settings-schema";
 
 export * from "./settings-schema";
@@ -25,9 +26,13 @@ export async function prepareSettings(): Promise<Settings> {
   const found = await stored();
   const { settings, problems } = checkSettings(found ?? {});
   if (found === null) {
-    await invoke("settings_save", { settings }).catch((error) => console.warn(error));
+    await invoke("settings_save", { settings }).catch((error) =>
+      reportProblem("Saving the settings", error),
+    );
   } else if (problems.length > 0) {
-    await invoke("settings_report", { problems }).catch((error) => console.warn(error));
+    await invoke("settings_report", { problems }).catch((error) =>
+      reportProblem("Checking the settings", error),
+    );
   }
   return settings;
 }

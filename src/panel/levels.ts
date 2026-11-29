@@ -4,6 +4,9 @@ import { listen } from "@tauri-apps/api/event";
 import { slider } from "./slider";
 import type { Snapshot } from "./types";
 import { volumeControls } from "./volume";
+import { reportProblem, watchForErrors } from "../problems";
+
+watchForErrors("levels");
 
 async function setUpBrightness() {
   const percent = await invoke<number | null>("brightness_get");
@@ -14,13 +17,18 @@ async function setUpBrightness() {
   // Each change takes a moment, so only the newest value waits its turn.
   let wanted: number | null = null;
   let sending = false;
+  // Said once for each opening of the panel, however long the slider is moved.
+  let failed = false;
   const send = async () => {
     if (sending) return;
     sending = true;
     while (wanted !== null) {
       const next = wanted;
       wanted = null;
-      await invoke("brightness_set", { percent: next }).catch((error) => console.error(error));
+      await invoke("brightness_set", { percent: next }).catch((error) => {
+        if (!failed) reportProblem("Brightness", error);
+        failed = true;
+      });
     }
     sending = false;
   };

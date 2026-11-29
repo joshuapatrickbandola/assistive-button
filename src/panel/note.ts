@@ -1,6 +1,9 @@
 /** The quick note. Every change goes to the backend, which does the saving. */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { watchForErrors } from "../problems";
+
+watchForErrors("note");
 
 async function main() {
   const text = document.querySelector<HTMLTextAreaElement>("#text")!;

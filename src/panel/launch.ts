@@ -2,6 +2,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { availableActions } from "../actions";
 import type { Action } from "../actions/types";
+import { describeError, logProblem, watchForErrors } from "../problems";
+
+watchForErrors("launch");
 
 const close = (restore: boolean) => void invoke("panel_close", { restore });
 
@@ -11,6 +14,8 @@ async function open(action: Action, button: HTMLButtonElement) {
     // What was opened takes the keyboard, so it is not handed back.
     close(false);
   } catch (error) {
+    // Shown on its row, so no notice is needed.
+    logProblem(`${action.label} could not be opened: ${describeError(error)}`);
     const reason = `Could not open ${action.label}: ${String(error)}`;
     button.classList.add("failed");
     button.title = reason;

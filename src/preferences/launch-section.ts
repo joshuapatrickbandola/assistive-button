@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { moved } from "../actions/arrange";
 import { MOST_FAVORITES } from "../actions/custom-shortcuts";
+import { reportProblem } from "../problems";
 import type { Settings } from "../settings";
 import { nameFromPath } from "./paths";
 import { handleButton, sortable } from "./sortable";
@@ -72,7 +73,7 @@ function editor(container: HTMLElement, kind: Kind, save: () => void) {
           browse.disabled = true;
           const path = await invoke<string | null>("pick_path", { wanted: kind.wanted }).catch(
             (error) => {
-              console.error(error);
+              reportProblem("The folder and file dialog", error);
               return null;
             },
           );

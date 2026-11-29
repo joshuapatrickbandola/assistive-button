@@ -5,6 +5,9 @@ import { pressed } from "./accelerator";
 import { actionsSection } from "./actions-section";
 import { launchSection } from "./launch-section";
 import { captureFolder, languages, startAtSignIn } from "./options";
+import { watchForErrors } from "../problems";
+
+watchForErrors("settings");
 
 const EDGE_CHOICES: [EdgeMode, string][] = [
   ["auto", "Automatic"],

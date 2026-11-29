@@ -322,12 +322,13 @@ pub async fn capture_screenshot(app: AppHandle, mode: Mode, folder: String) -> R
         inner.pending = None;
         inner.busy = false;
     }
-    if let Err(error) = &outcome {
+    if let Err(error) = outcome {
         // A selector that could not open must not leave the button held out.
         app.state::<Stage>().hold(SELECTING, false);
-        report_failure(&app, monitor, error.clone());
+        report_failure(&app, monitor, error);
     }
-    outcome
+    // Reported here, so the menu does not report it a second time.
+    Ok(())
 }
 
 /// The frozen frame: width and height as little-endian `u32`s, then RGBA pixels.
@@ -506,7 +507,8 @@ pub async fn capture_tool(app: AppHandle, tool: Tool) -> Result<(), String> {
         app.state::<Stage>().hold(SELECTING, false);
         report_failure(&app, monitor, error.clone());
     }
-    result
+    // Reported here, so the menu does not report it a second time.
+    Ok(())
 }
 
 /// Ends the screen recording, if one is running.
@@ -646,7 +648,8 @@ pub async fn record_start(
         app.state::<Stage>().hold(SELECTING, false);
         report_failure(&app, monitor, error.clone());
     }
-    result
+    // Reported here, so the menu does not report it a second time.
+    Ok(())
 }
 
 /// Marks the app busy and finds the button's monitor. `None` if a capture or

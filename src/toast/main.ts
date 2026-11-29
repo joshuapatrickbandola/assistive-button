@@ -1,5 +1,8 @@
 /** Says how a capture went, with ways to get to the file. */
 import { invoke } from "@tauri-apps/api/core";
+import { reportProblem, watchForErrors } from "../problems";
+
+watchForErrors("toast");
 
 interface Toast {
   title: string;
@@ -18,8 +21,12 @@ async function main() {
 
   const close = () => void invoke("toast_close");
   element("close").addEventListener("click", close);
-  element("open").addEventListener("click", () => void invoke("toast_action", { reveal: false }));
-  element("reveal").addEventListener("click", () => void invoke("toast_action", { reveal: true }));
+  const act = (reveal: boolean) =>
+    void invoke("toast_action", { reveal }).catch((error) =>
+      reportProblem(reveal ? "Show in folder" : "Open", error),
+    );
+  element("open").addEventListener("click", () => act(false));
+  element("reveal").addEventListener("click", () => act(true));
 
   // Stays while the pointer is on it.
   let timer = window.setTimeout(close, toast.seconds * 1000);

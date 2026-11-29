@@ -3,6 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Snapshot } from "./types";
 import { volumeControls } from "./volume";
+import { watchForErrors } from "../problems";
+
+watchForErrors("music");
 
 const element = <T extends Element = HTMLElement>(id: string) =>
   document.querySelector(`#${id}`) as unknown as T;

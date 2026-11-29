@@ -1,6 +1,9 @@
 /** Clipboard history: the last things copied, newest first. */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { watchForErrors } from "../problems";
+
+watchForErrors("clipboard");
 
 type Row =
   | { kind: "text"; id: number; preview: string }
