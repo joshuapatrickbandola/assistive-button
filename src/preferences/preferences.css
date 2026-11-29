@@ -163,7 +163,8 @@ h2 {
   min-height: 30px;
 }
 
-.indented {
+/* Both classes, so that it outranks the plain hint below. */
+.hint.indented {
   margin: 0 0 6px 24px;
 }
 
