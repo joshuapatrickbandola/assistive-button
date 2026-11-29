@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type EdgeMode, loadSettings, RANGES, type Settings } from "../settings";
 import { pressed } from "./accelerator";
+import { captureFolder, languages } from "./options";
 
 const EDGE_CHOICES: [EdgeMode, string][] = [
   ["auto", "Automatic"],
@@ -12,7 +13,7 @@ const EDGE_CHOICES: [EdgeMode, string][] = [
 
 const find = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
 
-type Value = string | number;
+type Value = string | number | boolean;
 
 /** Reads or writes a setting named like `button.edges.left`. */
 function holder(settings: Settings, name: string) {
@@ -51,15 +52,35 @@ async function main() {
     });
   };
 
-  for (const select of document.querySelectorAll<HTMLSelectElement>("select[data-setting]")) {
+  for (const select of document.querySelectorAll<HTMLSelectElement>(".edges select")) {
     for (const [value, label] of EDGE_CHOICES) select.add(new Option(label, value));
   }
+  // Filled before the controls take their values.
+  await languages(find<HTMLSelectElement>("#language"), settings.ocr.language);
 
   const controls = document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-setting]");
   for (const control of controls) {
     const name = control.dataset.setting!;
     const setting = holder(settings, name);
-    if (control instanceof HTMLInputElement && control.type === "radio") {
+    if (control instanceof HTMLInputElement && control.type === "checkbox") {
+      control.checked = setting.get() === true;
+      control.addEventListener("change", () => {
+        setting.set(control.checked);
+        save();
+      });
+    } else if (control instanceof HTMLInputElement && control.type === "number") {
+      const [low, high] = RANGES[name];
+      control.min = String(low);
+      control.max = String(high);
+      control.value = String(setting.get());
+      control.addEventListener("change", () => {
+        const typed = control.valueAsNumber;
+        // Anything unusable goes back to what it was; the rest is kept in range.
+        if (Number.isFinite(typed)) setting.set(Math.min(Math.max(typed, low), high));
+        control.value = String(setting.get());
+        save();
+      });
+    } else if (control instanceof HTMLInputElement && control.type === "radio") {
       control.checked = control.value === setting.get();
       control.addEventListener("change", () => {
         setting.set(control.value);
@@ -91,6 +112,8 @@ async function main() {
       });
     }
   }
+
+  captureFolder(settings, save);
 
   const shown = find<HTMLElement>("#shortcut");
   const record = find<HTMLButtonElement>("#record");
