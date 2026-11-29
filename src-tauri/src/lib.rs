@@ -19,6 +19,7 @@ mod stage;
 mod store;
 mod system;
 mod timer;
+mod tray;
 
 use tauri::{Manager, WindowEvent};
 
@@ -95,7 +96,12 @@ pub fn run() {
             let window = app
                 .get_webview_window("main")
                 .ok_or("main window is missing")?;
-            app.manage(stage::start(window.clone()));
+            // Before the stage, which reports to it.
+            tray::create(app.handle())?;
+            let handle = app.handle().clone();
+            app.manage(stage::start(window.clone(), move |status| {
+                tray::update(&handle, status);
+            }));
             let handle = app.handle().clone();
             let overlay = window.clone();
             let copies = clipboard::start(app.handle().clone());

@@ -505,6 +505,11 @@ pub fn stop_recording(app: &AppHandle) {
     }
 }
 
+/// True from the start of a recording until its file is complete.
+pub fn is_recording(app: &AppHandle) -> bool {
+    app.state::<Captures>().lock().stop_recording.is_some()
+}
+
 fn set_excluded(app: &AppHandle, hidden: bool) {
     if let Some(overlay) = app.get_webview_window("main") {
         let _ = platform::exclude_from_capture(&overlay, hidden);

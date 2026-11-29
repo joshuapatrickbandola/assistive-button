@@ -32,6 +32,18 @@ enum Message {
     DismissMenu(bool),
     FocusLost,
     Monitors(Vec<Monitor>),
+    Show,
+    Hide,
+    Pause(Duration),
+    Resume,
+}
+
+/// What others, such as the tray menu, need to know about the button.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Status {
+    pub shown: bool,
+    pub paused: bool,
+    pub recording: bool,
 }
 
 /// What the mouse hook needs to decide whether an event matters.
@@ -71,6 +83,25 @@ impl Stage {
         self.send(Message::Summon);
     }
 
+    /// Brings the button out, without its menu.
+    pub fn show(&self) {
+        self.send(Message::Show);
+    }
+
+    /// Puts the button away, even if something was keeping it out.
+    pub fn hide(&self) {
+        self.send(Message::Hide);
+    }
+
+    /// No button, bump or shortcut for `length`.
+    pub fn pause(&self, length: Duration) {
+        self.send(Message::Pause(length));
+    }
+
+    pub fn resume(&self) {
+        self.send(Message::Resume);
+    }
+
     /// Tells the button that a screen recording started or ended.
     pub fn set_recording(&self, active: bool) {
         self.send(Message::Recording(active));
@@ -102,7 +133,8 @@ impl Stage {
     }
 }
 
-pub fn start(window: WebviewWindow) -> Stage {
+/// `on_status` is called, on the controller's thread, whenever [`Status`] changes.
+pub fn start(window: WebviewWindow, on_status: impl Fn(Status) + Send + 'static) -> Stage {
     let (sender, receiver) = mpsc::channel();
     let view = Arc::new(HookView::default());
 
@@ -127,7 +159,7 @@ pub fn start(window: WebviewWindow) -> Stage {
     });
 
     let published = view.clone();
-    thread::spawn(move || run(window, receiver, view));
+    thread::spawn(move || run(window, receiver, view, on_status));
     Stage {
         sender,
         view: published,
@@ -165,9 +197,15 @@ fn monitors(window: &WebviewWindow) -> Vec<Monitor> {
 
 /// Sleeps until a message arrives or the controller's next deadline. With
 /// nothing pending it blocks, using no CPU.
-fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) {
+fn run(
+    window: WebviewWindow,
+    receiver: Receiver<Message>,
+    view: Arc<HookView>,
+    on_status: impl Fn(Status),
+) {
     // Nothing happens until the UI has sent the settings.
     let mut controller: Option<Controller> = None;
+    let mut reported = Status::default();
     loop {
         let deadline = controller.as_ref().and_then(Controller::deadline);
         let message = match deadline {
@@ -198,6 +236,17 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
             continue;
         };
 
+        // The hook skips most movements while hidden, so ask where the cursor
+        // is before bringing the button out near it.
+        let wants_cursor = matches!(
+            message,
+            Some(Message::Summon | Message::Show | Message::Resume)
+        ) || controller.pause_is_over(now);
+        let mut before = Vec::new();
+        if wants_cursor && let Ok(cursor) = window.cursor_position() {
+            before = controller.cursor_moved((cursor.x as i32, cursor.y as i32), now);
+        }
+
         let mut effects = match message {
             None | Some(Message::Configure(_)) => Vec::new(),
             Some(Message::Cursor(CursorEvent::Move(point))) => controller.cursor_moved(point, now),
@@ -206,15 +255,11 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
             Some(Message::Press) => controller.press(now),
             Some(Message::SceneDone(id)) => controller.scene_done(id, now),
             Some(Message::Hold(reason, active)) => controller.set_hold(&reason, active, now),
-            Some(Message::Summon) => {
-                let mut effects = Vec::new();
-                // The hook skips most movements while hidden, so ask again.
-                if let Ok(cursor) = window.cursor_position() {
-                    effects = controller.cursor_moved((cursor.x as i32, cursor.y as i32), now);
-                }
-                effects.extend(controller.summon(now));
-                effects
-            }
+            Some(Message::Summon) => controller.summon(now),
+            Some(Message::Show) => controller.show(now),
+            Some(Message::Hide) => controller.hide_on_request(now),
+            Some(Message::Pause(length)) => controller.pause(length, now),
+            Some(Message::Resume) => controller.resume(now),
             Some(Message::Recording(active)) => controller.set_recording(active, now),
             Some(Message::Panel(open)) => controller.set_panel(open, now),
             Some(Message::Live(reason, active)) => controller.set_live(&reason, active, now),
@@ -235,6 +280,8 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
                 controller.set_monitors(list, now)
             }
         };
+        before.append(&mut effects);
+        let mut effects = before;
         // Also run due timers after messages, so a busy mouse cannot delay them.
         effects.extend(controller.tick(Instant::now(), || {
             system::mouse_button_held() || system::fullscreen_app_active()
@@ -243,6 +290,15 @@ fn run(window: WebviewWindow, receiver: Receiver<Message>, view: Arc<HookView>) 
             .store(controller.is_watching(), Ordering::Relaxed);
         *view.button.lock().unwrap_or_else(|e| e.into_inner()) = controller.button_center();
         apply(&window, effects);
+        let status = Status {
+            shown: controller.is_shown(),
+            paused: controller.is_paused(),
+            recording: controller.is_recording(),
+        };
+        if status != reported {
+            reported = status;
+            on_status(status);
+        }
     }
 }
 
