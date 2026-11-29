@@ -14,9 +14,21 @@ pub fn mouse_button_held() -> bool {
         .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0)
 }
 
-/// Whether a fullscreen app, game or presentation is in front.
+/// Whether a fullscreen app, game or presentation is in front. `None` while one
+/// of this app's own windows is, such as the region selector, which covers the
+/// screen without being what the user is doing.
 #[cfg(windows)]
-pub fn fullscreen_app_active() -> bool {
+pub fn fullscreen_app_active() -> Option<bool> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+
+    let mut owner = 0;
+    // SAFETY: Windows checks the handle; the owner is written to a live local.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut owner)) };
+    (owner != std::process::id()).then(front_is_fullscreen)
+}
+
+#[cfg(windows)]
+fn front_is_fullscreen() -> bool {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
@@ -164,8 +176,8 @@ pub fn mouse_button_held() -> bool {
 }
 
 #[cfg(not(windows))]
-pub fn fullscreen_app_active() -> bool {
-    false
+pub fn fullscreen_app_active() -> Option<bool> {
+    Some(false)
 }
 
 #[cfg(not(windows))]

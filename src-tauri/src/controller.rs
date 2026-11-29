@@ -44,8 +44,15 @@ pub struct Config {
     pub hover_delay_ms: u64,
     pub absorb_delay_ms: u64,
     pub edges: EdgeModes,
+    /// Keep out of the way of fullscreen apps and games.
+    #[serde(default = "yes")]
+    pub hide_in_fullscreen: bool,
     #[serde(default)]
     pub reduce_motion: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Default for Config {
@@ -57,6 +64,7 @@ impl Default for Config {
             hover_delay_ms: 400,
             absorb_delay_ms: 3000,
             edges: EdgeModes::default(),
+            hide_in_fullscreen: true,
             reduce_motion: false,
         }
     }
@@ -276,6 +284,8 @@ pub struct Controller {
     panel: bool,
     /// While set, there is no bump, button or shortcut until this moment.
     paused_until: Option<Instant>,
+    /// A fullscreen app is in front.
+    fullscreen: bool,
     /// Top-left corner of the overlay window.
     window_origin: Point,
     /// Button centre relative to the window centre, in logical pixels.
@@ -302,6 +312,7 @@ impl Controller {
             recording: false,
             panel: false,
             paused_until: None,
+            fullscreen: false,
             window_origin: (0, 0),
             offset: (0.0, 0.0),
             next_id: 0,
@@ -313,6 +324,7 @@ impl Controller {
     /// bump or a button still on its way is put away.
     pub fn reconfigure(&mut self, config: Config, now: Instant) -> Vec<Effect> {
         let mut effects = Vec::new();
+        let was_tucked = self.is_tucked();
         let reshaped = config.size != self.config.size
             || config.pull_threshold != self.config.pull_threshold
             || config.edges != self.config.edges;
@@ -340,8 +352,57 @@ impl Controller {
                 _ => self.hide(&mut effects),
             }
         }
+        self.follow_tucked(was_tucked, now, &mut effects);
         self.update_absorb_timer(now);
         effects
+    }
+
+    /// A fullscreen app came to the front, or left it.
+    pub fn set_fullscreen(&mut self, fullscreen: bool, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        let was_tucked = self.is_tucked();
+        self.fullscreen = fullscreen;
+        self.follow_tucked(was_tucked, now, &mut effects);
+        self.update_absorb_timer(now);
+        effects
+    }
+
+    /// Whether fullscreen apps are to be left undisturbed.
+    pub fn hides_in_fullscreen(&self) -> bool {
+        self.config.hide_in_fullscreen
+    }
+
+    /// Whether the button is keeping out of a fullscreen app's way. It then only
+    /// comes out when asked to, and nothing holds it there.
+    fn is_tucked(&self) -> bool {
+        self.fullscreen && self.config.hide_in_fullscreen
+    }
+
+    fn follow_tucked(&mut self, was_tucked: bool, now: Instant, effects: &mut Vec<Effect>) {
+        let tucked = self.is_tucked();
+        if tucked && !was_tucked {
+            self.put_away(now, effects);
+        } else if !tucked && was_tucked {
+            let wanted = self.recording || !self.holds.is_empty();
+            if wanted && !self.is_paused() && !self.is_shown() {
+                self.pop_out(false, now, effects);
+            }
+        }
+    }
+
+    /// Takes everything off the screen at once. A recording carries on.
+    fn put_away(&mut self, now: Instant, effects: &mut Vec<Effect>) {
+        self.arming = None;
+        if matches!(self.state, State::Hidden) {
+            return;
+        }
+        if self.panel {
+            effects.push(Effect::ClosePanel);
+        }
+        self.menu_wanted = None;
+        // Whatever is now in front has the keyboard.
+        self.close_menu(false, now, effects);
+        self.hide(effects);
     }
 
     /// The button's diameter in logical pixels.
@@ -663,6 +724,7 @@ impl Controller {
             self.close_menu(true, now, &mut effects);
         }
         match self.state {
+            _ if active && self.is_tucked() => self.put_away(now, &mut effects),
             State::Hidden | State::Leaving { .. } | State::Bump(_) if active => {
                 self.pop_out(false, now, &mut effects);
             }
@@ -698,6 +760,7 @@ impl Controller {
         let mut effects = self.set_hold(reason, active, now);
         if begins
             && !self.is_paused()
+            && !self.is_tucked()
             && matches!(
                 self.state,
                 State::Hidden | State::Leaving { .. } | State::Bump(_)
@@ -781,7 +844,7 @@ impl Controller {
             return effects;
         }
         self.blocked = false;
-        if !self.holds.is_empty() && !self.is_shown() {
+        if !self.holds.is_empty() && !self.is_shown() && !self.is_tucked() {
             self.pop_out(false, now, &mut effects);
         }
         self.update_absorb_timer(now);
@@ -1237,9 +1300,10 @@ impl Controller {
                 center,
                 press: None,
             } => {
-                !self.recording
+                // Over a fullscreen app, only what the user is doing keeps it.
+                let held = self.recording || !self.holds.is_empty();
+                (self.is_tucked() || !held)
                     && !self.panel
-                    && self.holds.is_empty()
                     && self.menu.is_none()
                     && !self.is_over_button(center)
             }
@@ -2215,6 +2279,102 @@ mod tests {
         let effects = sim.controller.reconfigure(sized(64.0), sim.now);
         assert!(effects.contains(&Effect::Hide));
         assert!(sim.controller.reconfigure(sized(48.0), sim.now).is_empty());
+    }
+
+    #[test]
+    fn a_fullscreen_app_puts_the_button_away_at_once() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.click();
+        let effects = sim.controller.set_fullscreen(true, sim.now);
+        assert!(effects.contains(&Effect::Hide));
+        assert!(!sim.controller.is_shown() && !sim.menu_is_open());
+        // Nothing was keeping it out, so nothing brings it back.
+        let effects = sim.controller.set_fullscreen(false, sim.now);
+        assert!(!effects.contains(&Effect::Show));
+    }
+
+    #[test]
+    fn a_live_state_waits_for_the_fullscreen_app_to_leave() {
+        let mut sim = Sim::new();
+        sim.controller.set_live("mic", true, sim.now);
+        sim.wait(2000);
+        sim.controller.set_fullscreen(true, sim.now);
+        assert!(!sim.controller.is_shown());
+        sim.controller.set_live("timer", true, sim.now);
+        assert!(!sim.controller.is_shown());
+        let effects = sim.controller.set_fullscreen(false, sim.now);
+        assert!(effects.contains(&Effect::Show));
+    }
+
+    #[test]
+    fn the_shortcut_still_works_over_a_fullscreen_app_and_the_button_leaves_again() {
+        let mut sim = Sim::new();
+        sim.controller.set_live("mic", true, sim.now);
+        sim.wait(2000);
+        sim.controller.set_fullscreen(true, sim.now);
+        sim.to((900, 500));
+        let effects = sim.controller.summon(sim.now);
+        assert!(effects.contains(&Effect::Show));
+        sim.wait(2000);
+        assert!(sim.menu_is_open());
+        sim.controller.dismiss_menu(true, sim.now);
+        // A muted microphone does not keep it over the app.
+        sim.wait(6000);
+        assert!(!sim.controller.is_shown());
+    }
+
+    #[test]
+    fn a_recording_goes_on_unseen_behind_a_fullscreen_app() {
+        let mut sim = Sim::new();
+        sim.controller.set_recording(true, sim.now);
+        sim.wait(2000);
+        let effects = sim.controller.set_fullscreen(true, sim.now);
+        assert!(effects.contains(&Effect::Hide));
+        assert!(sim.controller.is_recording() && !sim.controller.is_shown());
+        // The shortcut still stops it.
+        assert_eq!(sim.controller.summon(sim.now), [Effect::StopRecording]);
+        let effects = sim.controller.set_fullscreen(false, sim.now);
+        assert!(effects.contains(&Effect::Show));
+    }
+
+    #[test]
+    fn a_recording_started_over_a_fullscreen_app_stays_out_of_sight() {
+        let mut sim = Sim::new();
+        sim.controller.set_fullscreen(true, sim.now);
+        let effects = sim.controller.set_recording(true, sim.now);
+        assert!(!effects.contains(&Effect::Show));
+        assert!(!sim.controller.is_shown());
+    }
+
+    #[test]
+    fn with_the_setting_off_fullscreen_apps_change_nothing() {
+        let mut sim = Sim::new();
+        let stays = Config {
+            hide_in_fullscreen: false,
+            ..Config::default()
+        };
+        sim.controller.reconfigure(stays, sim.now);
+        sim.controller.set_live("mic", true, sim.now);
+        sim.wait(2000);
+        assert!(sim.controller.set_fullscreen(true, sim.now).is_empty());
+        assert!(sim.controller.is_shown());
+        // Turning the setting on while one is in front takes effect at once.
+        let effects = sim.controller.reconfigure(Config::default(), sim.now);
+        assert!(effects.contains(&Effect::Hide));
+        let effects = sim.controller.reconfigure(stays, sim.now);
+        assert!(effects.contains(&Effect::Show));
+    }
+
+    #[test]
+    fn a_pause_still_wins_after_a_fullscreen_app_leaves() {
+        let mut sim = Sim::new();
+        sim.controller.set_live("mic", true, sim.now);
+        sim.wait(2000);
+        sim.controller.set_fullscreen(true, sim.now);
+        sim.pause();
+        let effects = sim.controller.set_fullscreen(false, sim.now);
+        assert!(!effects.contains(&Effect::Show));
     }
 
     #[test]

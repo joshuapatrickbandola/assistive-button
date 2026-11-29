@@ -5,6 +5,7 @@ mod clipboard;
 mod controller;
 mod cursor;
 mod edge;
+mod fullscreen;
 mod hook;
 mod launch;
 mod live;
@@ -123,6 +124,7 @@ pub fn run() {
             let handle = app.handle().clone();
             let overlay = window.clone();
             let copies = clipboard::start(app.handle().clone());
+            let screens = fullscreen::start(app.handle().clone(), &window);
             hook::install(&window, move |event| match event {
                 hook::Event::Display => {
                     handle.state::<stage::Stage>().displays_changed(&overlay);
@@ -130,6 +132,9 @@ pub fn run() {
                 // The worker only ends with the app.
                 hook::Event::Clipboard => {
                     let _ = copies.send(());
+                }
+                hook::Event::Fullscreen => {
+                    let _ = screens.send(());
                 }
             })?;
             let handle = app.handle().clone();
@@ -140,6 +145,11 @@ pub fn run() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                fullscreen::stop(app);
+            }
+        });
 }

@@ -23,6 +23,8 @@ export interface Settings {
     absorbDelayMs: number;
     /** Pointer travel that turns a click on the button into a drag. */
     dragThreshold: number;
+    /** Keep out of the way while a fullscreen app or game is in front. */
+    hideInFullscreen: boolean;
   };
   menu: { layout: "radial" | "grid"; shortcut: string };
   media: {
@@ -84,6 +86,7 @@ export const defaultSettings: Settings = {
     pullThreshold: 40,
     absorbDelayMs: 3000,
     dragThreshold: 5,
+    hideInFullscreen: true,
   },
   menu: { layout: "radial", shortcut: "Ctrl+Alt+B" },
   media: { progressRing: false },

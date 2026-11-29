@@ -36,6 +36,7 @@ enum Message {
     Hide,
     Pause(Duration),
     Resume,
+    Fullscreen(bool),
 }
 
 /// What others, such as the tray menu, need to know about the button.
@@ -110,6 +111,11 @@ impl Stage {
 
     pub fn resume(&self) {
         self.send(Message::Resume);
+    }
+
+    /// A fullscreen app came to the front, or left it.
+    pub fn set_fullscreen(&self, fullscreen: bool) {
+        self.send(Message::Fullscreen(fullscreen));
     }
 
     /// Tells the button that a screen recording started or ended.
@@ -239,7 +245,14 @@ fn run(
             }
             match controller.as_mut() {
                 Some(controller) => configured = controller.reconfigure(config, now),
-                None => controller = Some(Controller::new(config, list)),
+                None => {
+                    let mut new = Controller::new(config, list);
+                    // One may already be in front as the app starts.
+                    if system::fullscreen_app_active() == Some(true) {
+                        configured = new.set_fullscreen(true, now);
+                    }
+                    controller = Some(new);
+                }
             }
         }
         let Some(controller) = controller.as_mut() else {
@@ -271,6 +284,7 @@ fn run(
             Some(Message::Hide) => controller.hide_on_request(now),
             Some(Message::Pause(length)) => controller.pause(length, now),
             Some(Message::Resume) => controller.resume(now),
+            Some(Message::Fullscreen(fullscreen)) => controller.set_fullscreen(fullscreen, now),
             Some(Message::Recording(active)) => controller.set_recording(active, now),
             Some(Message::Panel(open)) => controller.set_panel(open, now),
             Some(Message::Live(reason, active)) => controller.set_live(&reason, active, now),
@@ -294,8 +308,9 @@ fn run(
         before.append(&mut effects);
         let mut effects = before;
         // Also run due timers after messages, so a busy mouse cannot delay them.
+        let hides = controller.hides_in_fullscreen();
         effects.extend(controller.tick(Instant::now(), || {
-            system::mouse_button_held() || system::fullscreen_app_active()
+            system::mouse_button_held() || (hides && system::fullscreen_app_active() == Some(true))
         }));
         view.watching
             .store(controller.is_watching(), Ordering::Relaxed);
