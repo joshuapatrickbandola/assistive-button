@@ -11,6 +11,7 @@ mod media;
 mod mic;
 mod note;
 mod panel;
+mod picker;
 mod popup;
 mod power;
 mod preferences;
@@ -73,6 +74,7 @@ pub fn run() {
             store::settings_load,
             store::settings_save,
             store::settings_report,
+            picker::pick_path,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,
