@@ -80,6 +80,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-single-instance",
  "wasapi",
+ "webview2-com",
  "windows",
  "windows-capture",
  "windows-core",

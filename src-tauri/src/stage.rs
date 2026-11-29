@@ -14,7 +14,7 @@ use crate::controller::{Config, Controller, Effect, Focus, MenuShape};
 use crate::cursor::{self, CursorEvent};
 use crate::edge::{self, EdgeModes, Monitor, Point, Rect};
 use crate::report::log_error;
-use crate::{shape, system};
+use crate::{memory, shape, system};
 
 /// Windows reports one display change as a burst of messages while it settles.
 const DISPLAY_SETTLE: Duration = Duration::from_millis(500);
@@ -240,6 +240,11 @@ fn run(
 
         let mut configured = Vec::new();
         if let Some(Message::Configure(config)) = message {
+            // The page has loaded, and the button starts out hidden.
+            if controller.is_none() {
+                let hidden = window.clone();
+                let _ = window.run_on_main_thread(move || memory::set_low(&hidden, true));
+            }
             let list = monitors(&window);
             if let Ok(mut layout) = view.layout.write() {
                 *layout = (list.clone(), config.edges);
@@ -371,8 +376,16 @@ fn perform(window: &WebviewWindow, effect: Effect) -> tauri::Result<()> {
             Ok(())
         }
         Effect::Scene(scene) => window.emit("scene", scene),
-        Effect::Show => window.show(),
-        Effect::Hide => window.hide(),
+        Effect::Show => {
+            // Before showing, so that drawing is never held back.
+            memory::set_low(window, false);
+            window.show()
+        }
+        Effect::Hide => {
+            window.hide()?;
+            memory::set_low(window, true);
+            Ok(())
+        }
     }
 }
 

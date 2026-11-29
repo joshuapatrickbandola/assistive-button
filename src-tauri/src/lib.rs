@@ -10,6 +10,7 @@ mod hook;
 mod launch;
 mod live;
 mod media;
+mod memory;
 mod mic;
 mod note;
 mod panel;
