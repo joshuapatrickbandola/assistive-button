@@ -167,11 +167,28 @@ h2 {
   margin: 0 0 6px 24px;
 }
 
-.path {
-  flex: 1 1 160px;
+/* A row whose value takes more than one line. */
+.row.top {
+  align-items: flex-start;
+  padding-top: 4px;
+}
+
+.stack {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 6px;
   min-width: 0;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.path {
   overflow-wrap: anywhere;
-  font-size: 12px;
 }
 
 input[type="number"],

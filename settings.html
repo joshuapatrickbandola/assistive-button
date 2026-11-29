@@ -83,11 +83,15 @@
 
       <section aria-labelledby="capture-heading">
         <h2 id="capture-heading">Capture</h2>
-        <div class="row" role="group" aria-labelledby="folder-label">
+        <div class="row top" role="group" aria-labelledby="folder-label">
           <span id="folder-label">Save to</span>
-          <span id="folder" class="path"></span>
-          <button id="folder-choose" type="button">Choose folder…</button>
-          <button id="folder-default" type="button">Use default</button>
+          <div class="stack">
+            <span id="folder" class="path"></span>
+            <div class="buttons">
+              <button id="folder-choose" type="button">Choose folder…</button>
+              <button id="folder-default" type="button">Use default</button>
+            </div>
+          </div>
         </div>
         <label class="row" for="fps">
           <span>Frame rate</span>
