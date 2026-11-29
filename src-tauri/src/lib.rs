@@ -26,6 +26,14 @@ use tauri::{Manager, WindowEvent};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First, so that a second copy leaves before it sets anything up.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            // Opening the app again means wanting to see it.
+            if let Some(stage) = app.try_state::<stage::Stage>() {
+                stage.resume();
+                stage.show();
+            }
+        }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             stage::stage_init,
