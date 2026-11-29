@@ -123,6 +123,9 @@ async function main() {
     ring.resize(size);
     ring.enable(settings.media.progressRing);
     menu.setStyle({ layout: settings.menu.layout, buttonRadius: size / 2 });
+    await invoke("appearance_set", { theme: settings.theme }).catch((error) =>
+      console.warn(error),
+    );
     await configureStage();
     // Another app may own the shortcut; everything else works without it.
     await invoke("set_shortcut", { shortcut: settings.menu.shortcut }).catch((error) =>

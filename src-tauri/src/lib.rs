@@ -13,6 +13,7 @@ mod note;
 mod panel;
 mod popup;
 mod power;
+mod preferences;
 mod shape;
 mod shortcut;
 mod stage;
@@ -40,6 +41,7 @@ pub fn run() {
             stage::stage_press,
             stage::stage_done,
             stage::stage_hold,
+            preferences::appearance_set,
             shortcut::set_shortcut,
             shortcut::shortcut_current,
             stage::stage_menu_shapes,

@@ -10,17 +10,19 @@ use tauri::{
 };
 
 use crate::edge::Rect;
-use crate::system;
+use crate::{preferences, system};
 
 /// True once another app has the keyboard. Focus also moves between a window and
 /// its web view, so losing it is not enough to tell.
 pub fn focus_left_app(app: &AppHandle) -> bool {
     let foreground = system::foreground_window();
     foreground != 0
-        && !app.webview_windows().values().any(|window| {
-            window
-                .hwnd()
-                .is_ok_and(|hwnd| hwnd.0 as isize == foreground)
+        && !app.webview_windows().iter().any(|(label, window)| {
+            // The settings window is an ordinary window: going to it is leaving.
+            label != preferences::LABEL
+                && window
+                    .hwnd()
+                    .is_ok_and(|hwnd| hwnd.0 as isize == foreground)
         })
 }
 

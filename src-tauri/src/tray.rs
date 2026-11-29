@@ -1,4 +1,5 @@
-//! The tray icon and its menu: the way to hide, pause and quit the app.
+//! The tray icon and its menu: the way to hide and pause the button, open the
+//! settings and quit.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -11,7 +12,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::stage::{Stage, Status};
-use crate::{capture, note};
+use crate::{capture, note, preferences};
 
 const PAUSE: Duration = Duration::from_secs(60 * 60);
 /// The longest Quit waits for a recording to be written out.
@@ -20,6 +21,7 @@ const ICON_SIDE: u32 = 32;
 
 const VISIBILITY: &str = "visibility";
 const PAUSING: &str = "pause";
+const SETTINGS: &str = "settings";
 const QUIT: &str = "quit";
 
 /// What the menu says for a given state of the button.
@@ -105,12 +107,14 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let pause = MenuItem::with_id(app, PAUSING, first.pause, first.pause_enabled, None::<&str>)?;
+    let settings = MenuItem::with_id(app, SETTINGS, "Settings", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, QUIT, "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[
             &visibility,
             &pause,
+            &settings,
             &PredefinedMenuItem::separator(app)?,
             &quit_item,
         ],
@@ -163,6 +167,7 @@ fn chosen(app: &AppHandle, id: &str) {
         VISIBILITY => stage.show(),
         PAUSING if status.paused => stage.resume(),
         PAUSING => stage.pause(PAUSE),
+        SETTINGS => preferences::open(app),
         QUIT => quit(app),
         _ => {}
     }

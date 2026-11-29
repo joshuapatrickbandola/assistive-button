@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Assistive Button Settings</title>
+    <link rel="stylesheet" href="/src/preferences/preferences.css" />
+  </head>
+  <body>
+    <main>
+      <p class="intro">Changes apply as you make them.</p>
+
+      <section aria-labelledby="button-heading">
+        <h2 id="button-heading">Button</h2>
+        <label class="row" for="size">
+          <span>Size</span>
+          <input id="size" type="range" step="2" data-setting="button.size" data-unit="px" />
+          <output for="size"></output>
+        </label>
+        <label class="row" for="hover">
+          <span>Rest on an edge for</span>
+          <input id="hover" type="range" step="50" data-setting="button.hoverDelayMs" data-unit="ms" />
+          <output for="hover"></output>
+        </label>
+        <label class="row" for="pull">
+          <span>Pull-out distance</span>
+          <input id="pull" type="range" step="5" data-setting="button.pullThreshold" data-unit="px" />
+          <output for="pull"></output>
+        </label>
+        <label class="row" for="absorb">
+          <span>Absorbed after</span>
+          <input id="absorb" type="range" step="500" data-setting="button.absorbDelayMs" data-unit="s" />
+          <output for="absorb"></output>
+        </label>
+        <fieldset>
+          <legend>Screen edges</legend>
+          <div class="edges">
+            <label>Left <select data-setting="button.edges.left"></select></label>
+            <label>Right <select data-setting="button.edges.right"></select></label>
+            <label>Top <select data-setting="button.edges.top"></select></label>
+            <label>Bottom <select data-setting="button.edges.bottom"></select></label>
+          </div>
+          <p class="hint">
+            Automatic turns an edge off if the taskbar is on it. "Takes it back" shows no bump
+            there, but the button can still stick to that edge and be absorbed by it.
+          </p>
+        </fieldset>
+      </section>
+
+      <section aria-labelledby="menu-heading">
+        <h2 id="menu-heading">Menu</h2>
+        <fieldset class="row">
+          <legend>Layout</legend>
+          <label><input type="radio" name="layout" value="radial" data-setting="menu.layout" /> Radial</label>
+          <label><input type="radio" name="layout" value="grid" data-setting="menu.layout" /> Grid</label>
+        </fieldset>
+        <div class="row" role="group" aria-labelledby="shortcut-label">
+          <span id="shortcut-label">Shortcut</span>
+          <kbd id="shortcut"></kbd>
+          <button id="record" type="button">Change</button>
+          <button id="remove" type="button">Remove</button>
+        </div>
+        <p id="shortcut-message" class="hint" role="status"></p>
+      </section>
+
+      <section aria-labelledby="theme-heading">
+        <h2 id="theme-heading">Appearance</h2>
+        <fieldset class="row">
+          <legend>Theme</legend>
+          <label><input type="radio" name="theme" value="system" data-setting="theme" /> Same as Windows</label>
+          <label><input type="radio" name="theme" value="light" data-setting="theme" /> Light</label>
+          <label><input type="radio" name="theme" value="dark" data-setting="theme" /> Dark</label>
+        </fieldset>
+      </section>
+
+      <p id="problem" role="alert" hidden></p>
+    </main>
+    <script type="module" src="/src/preferences/main.ts"></script>
+  </body>
+</html>

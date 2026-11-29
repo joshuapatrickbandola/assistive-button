@@ -1,0 +1,156 @@
+:root {
+  color-scheme: light dark;
+  --surface: rgb(250 250 252);
+  --card: rgb(255 255 255);
+  --ink: rgb(28 28 32);
+  --soft: rgb(96 96 104);
+  --rim: rgb(0 0 0 / 0.14);
+  --accent: rgb(0 103 192);
+  --bad: rgb(176 0 32);
+  accent-color: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: rgb(32 32 36);
+    --card: rgb(44 44 49);
+    --ink: rgb(244 244 246);
+    --soft: rgb(170 170 178);
+    --rim: rgb(255 255 255 / 0.14);
+    --accent: rgb(96 205 255);
+    --bad: rgb(255 138 150);
+  }
+}
+
+html {
+  background: var(--surface);
+  color: var(--ink);
+  font: 14px/20px "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 12px 20px 24px;
+}
+
+section {
+  margin-bottom: 14px;
+  padding: 4px 16px 12px;
+  border: 1px solid var(--rim);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+h2 {
+  margin: 8px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 34px;
+}
+
+.row > span:first-child,
+.row > legend {
+  flex: 0 0 140px;
+}
+
+input[type="range"] {
+  flex: 1;
+  min-width: 120px;
+}
+
+output {
+  flex: 0 0 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A legend only lines up with its row when floated into it. */
+fieldset.row > legend {
+  float: left;
+  padding: 0;
+}
+
+.edges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px 16px;
+  margin-top: 6px;
+}
+
+.edges label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+select,
+button {
+  box-sizing: border-box;
+  height: 30px;
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+select {
+  width: 135px;
+}
+
+button {
+  padding: 0 12px;
+}
+
+button:disabled {
+  opacity: 0.4;
+}
+
+kbd {
+  min-width: 130px;
+  font: 600 13px/20px "Segoe UI", system-ui, sans-serif;
+}
+
+.intro,
+.hint {
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.hint {
+  margin: 8px 0 0;
+}
+
+.hint:empty {
+  display: none;
+}
+
+.hint.bad,
+#problem {
+  color: var(--bad);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

@@ -88,7 +88,7 @@ export const defaultSettings: Settings = {
 };
 
 /** Allowed ranges. A number outside its range is brought to the nearest end. */
-const RANGES: Record<string, [number, number]> = {
+export const RANGES: Record<string, [number, number]> = {
   "button.size": [36, 72],
   "button.hoverDelayMs": [0, 5000],
   "button.pullThreshold": [10, 150],
