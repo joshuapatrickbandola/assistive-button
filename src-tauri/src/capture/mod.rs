@@ -460,6 +460,12 @@ fn finish_text(app: &AppHandle, part: Picture, language: String, monitor: Rect) 
 }
 
 /// Whether text recognition works here.
+/// The languages text from screen can be set to.
+#[tauri::command]
+pub async fn ocr_languages() -> Vec<ocr::Choice> {
+    ocr::languages()
+}
+
 #[tauri::command]
 pub async fn ocr_available() -> bool {
     thread::spawn(|| wasapi::initialize_mta().ok().is_ok() && ocr::available())

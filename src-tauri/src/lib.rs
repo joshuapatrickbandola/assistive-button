@@ -89,6 +89,7 @@ pub fn run() {
             capture::selector_purpose,
             capture::capture_tool,
             capture::ocr_available,
+            capture::ocr_languages,
             capture::selector_done,
             popup::popup_ready,
             capture::toast_content,
