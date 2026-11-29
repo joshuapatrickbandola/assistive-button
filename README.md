@@ -2,9 +2,18 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 7 in progress (polish and release; stage 2 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 7 in progress (polish and release; stage 3 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
-## Prerequisites (Windows 11)
+## Install
+
+Run `Assistive Button_1.0.0_x64-setup.exe`. It installs for your account only, into `%LOCALAPPDATA%\Assistive Button`, without administrator rights, and adds a Start menu shortcut. It needs the WebView2 runtime, which Windows 11 includes; if it is missing, the installer downloads it from Microsoft.
+
+- **The installer is not signed**, so Windows may say it "protected your PC". Choose **More info**, then **Run anyway**, but only for a file you got from this project. Some security software may also flag it, since the app watches the mouse to notice the screen edges.
+- **Quit the app first** (tray icon > **Quit**) before installing, updating or uninstalling. The installer offers to close an installed copy, but it ends it at once, so a running recording would be unplayable. It does not notice a copy run from somewhere else, such as one you built; the new one would then close as soon as it opened, since only one can run.
+- **Updating:** run the newer installer. Your settings, quick note and startup choice are kept. If it asks whether to uninstall first, either answer keeps them, as long as you do not tick the box to delete the app's data.
+- **Uninstalling:** use Windows Settings > Apps > Installed apps. This removes the app, its shortcuts and its startup entry. Your settings and quick note stay in `%APPDATA%\com.assistivebutton.app`, unless you tick **Delete the application data**, which also removes the log. Screenshots and recordings are never deleted.
+
+## Building from source: prerequisites (Windows 11)
 
 - Rust (stable, MSVC) via `winget install Rustlang.Rustup`
 - Visual Studio 2022 Build Tools with the "Desktop development with C++" workload
@@ -39,7 +48,7 @@ Only one copy of the app runs. Opening it again ends a pause and shows the butto
 The app starts when you sign in, hidden until you pull the button out. This is **on by default**; untick **Start when I sign in to Windows** under **General** in [Settings](#settings) to stop it.
 
 - Only the built app does this. A development build never adds or removes the startup entry.
-- It points at the copy of the app that is running. Until there is an installer (Phase 7), that is the file you built, `src-tauri\target\release\assistive-button.exe`: if you move or delete it, or run `cargo clean`, startup stops working until you run a built copy again. Rebuilding in the same place is fine.
+- It points at the copy of the app that ran last. An installed copy sets it to the installed program, replacing one that pointed elsewhere. If you also build the app yourself, running that built copy points startup at it, until the installed copy runs again.
 - If you turn it off in **Task Manager > Startup apps** (or Windows Settings > Apps > Startup), it stays off. Settings says so; untick and tick the box to turn it on again.
 - It is one entry, `Assistive Button`, under your own account's `Run` registry key, with the path in quotes. No administrator rights are used and no other user is affected.
 - **Quit it from the tray before `npm run tauri dev`.** Only one copy can run, so the development copy would otherwise exit at once.
@@ -214,13 +223,14 @@ A ring holds up to seven buttons, counting Back, so a ring group holds up to six
 ```
 npm install
 npm run tauri dev      # run in development
-npm run tauri build    # produce the installer
+npm run tauri build    # produce the installer, in src-tauri/target/release/bundle/nsis
 npm run tauri build -- --no-bundle   # build the app only
 npm test               # interface logic tests (Node 22.18 or newer)
+npm run tauri icon src-tauri/icons/icon.svg   # remake the icons after changing the drawing
 cd src-tauri && cargo test --lib   # backend tests
 ```
 
-To quit, use **Quit** in the [tray menu](#the-tray-icon). A development copy and an installed copy count as the same app, so quit one before starting the other.
+To quit, use **Quit** in the [tray menu](#the-tray-icon). A development copy, a built copy and the installed one count as the same app, so quit one before starting another. Building the installer downloads the NSIS tool from Tauri's GitHub releases the first time. The icon tool also makes mobile icons, which this project does not keep.
 
 ### Settings
 
@@ -322,6 +332,8 @@ No admin rights are needed. The app sends nothing over the network itself; links
 ## Changelog
 
 ### Phase 7: polish and release (in progress)
+- A setup program for Windows, version 1.0.0, under the name Assistive Button.
+- The app's own icon.
 - Animations take about 200ms at most. The one exception is the button merging into an edge, which keeps its 460ms because 200ms felt abrupt.
 - Much less memory is held in RAM while the button is hidden.
 - A notice when an action or panel fails, in plain words.
