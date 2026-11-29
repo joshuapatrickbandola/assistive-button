@@ -11,6 +11,7 @@
       <nav aria-label="Sections">
         <a href="#button-heading">Button</a>
         <a href="#menu-heading">Menu</a>
+        <a href="#actions-heading">Actions</a>
         <a href="#capture-heading">Capture</a>
         <a href="#tools-heading">Tools</a>
         <a href="#theme-heading">Appearance</a>
@@ -68,6 +69,15 @@
           <button id="remove" type="button">Remove</button>
         </div>
         <p id="shortcut-message" class="hint" role="status"></p>
+      </section>
+
+      <section aria-labelledby="actions-heading">
+        <h2 id="actions-heading">Actions</h2>
+        <p class="hint">
+          Untick what you do not want in the menu. Drag a handle to reorder, or focus it and press
+          Up or Down. A switch that is on stays in the menu until you turn it off.
+        </p>
+        <ul id="actions" class="sortable" aria-label="Menu"></ul>
       </section>
 
       <section aria-labelledby="capture-heading">

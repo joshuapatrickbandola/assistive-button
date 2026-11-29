@@ -20,3 +20,11 @@ export function moved<T>(list: T[], from: number, to: number): T[] {
   copy.splice(Math.min(Math.max(to, 0), copy.length), 0, entry);
   return copy;
 }
+
+/**
+ * Where an item being dragged belongs: after every other item whose middle is
+ * above the pointer. `middles` are those of the other items, top to bottom.
+ */
+export function slotFor(middles: number[], pointer: number): number {
+  return middles.filter((middle) => middle < pointer).length;
+}

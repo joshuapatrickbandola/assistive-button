@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type EdgeMode, loadSettings, RANGES, type Settings } from "../settings";
 import { pressed } from "./accelerator";
+import { actionsSection } from "./actions-section";
 import { captureFolder, languages } from "./options";
 
 const EDGE_CHOICES: [EdgeMode, string][] = [
@@ -36,9 +37,11 @@ async function main() {
   const settings = await loadSettings();
   const problem = find<HTMLParagraphElement>("#problem");
 
+  let actions: ReturnType<typeof actionsSection> | undefined;
   /** Saves run one after another, so the last change is the one that stays. */
   let saving = Promise.resolve();
   const save = () => {
+    actions?.refresh();
     const snapshot = structuredClone(settings);
     saving = saving.then(async () => {
       try {
@@ -114,6 +117,8 @@ async function main() {
   }
 
   captureFolder(settings, save);
+  actions = actionsSection(find<HTMLElement>("#actions"), settings, save);
+  actions.refresh();
 
   const shown = find<HTMLElement>("#shortcut");
   const record = find<HTMLButtonElement>("#record");

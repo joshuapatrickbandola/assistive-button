@@ -195,6 +195,66 @@ input[type="number"] {
   min-width: 180px;
 }
 
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A group's own actions sit under it. */
+ul ul {
+  margin-left: 30px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  border-radius: 6px;
+}
+
+li.dragging > .item {
+  background: var(--surface);
+  outline: 1px solid var(--accent);
+}
+
+.handle {
+  flex: 0 0 24px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  cursor: grab;
+  touch-action: none;
+}
+
+li.dragging > .item > .handle {
+  cursor: grabbing;
+}
+
+.item label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.item svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.item small {
+  color: var(--soft);
+  font-size: 12px;
+}
+
 .intro,
 .hint {
   color: var(--soft);

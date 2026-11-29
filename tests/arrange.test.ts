@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inOrder, moved } from "../src/actions/arrange.ts";
+import { inOrder, moved, slotFor } from "../src/actions/arrange.ts";
 import { buildMenu, entryId } from "../src/menu/tree.ts";
 import { checkSettings } from "../src/settings-schema.ts";
 
@@ -41,4 +41,10 @@ test("stored action lists keep their text and drop the rest", () => {
   assert.deepEqual(settings.actions.order, []);
   assert.deepEqual(settings.actions.menuOrder, ["music"]);
   assert.deepEqual(problems.sort(), ["actions.disabled", "actions.order"]);
+});
+
+test("a dragged item goes after the ones above the pointer", () => {
+  const middles = [10, 30, 50];
+  assert.deepEqual([0, 11, 40, 99].map((y) => slotFor(middles, y)), [0, 1, 2, 3]);
+  assert.equal(slotFor([], 5), 0);
 });
