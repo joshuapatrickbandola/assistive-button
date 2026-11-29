@@ -268,6 +268,8 @@ pub struct Controller {
     /// While the music panel is open the button stays out, and using the button
     /// closes the panel.
     panel: bool,
+    /// While set, there is no bump, button or shortcut until this moment.
+    paused_until: Option<Instant>,
     /// Top-left corner of the overlay window.
     window_origin: Point,
     /// Button centre relative to the window centre, in logical pixels.
@@ -293,6 +295,7 @@ impl Controller {
             menu_fading: None,
             recording: false,
             panel: false,
+            paused_until: None,
             window_origin: (0, 0),
             offset: (0.0, 0.0),
             next_id: 0,
@@ -331,6 +334,7 @@ impl Controller {
             .into_iter()
             .chain(arming)
             .chain(self.menu_fading)
+            .chain(self.paused_until)
             .min()
     }
 
@@ -338,6 +342,9 @@ impl Controller {
     /// mouse button is held or a fullscreen app is in front.
     pub fn tick(&mut self, now: Instant, unwelcome: impl FnOnce() -> bool) -> Vec<Effect> {
         let mut effects = Vec::new();
+        if self.pause_is_over(now) {
+            effects.extend(self.resume(now));
+        }
         if self.arming.is_some_and(|arming| arming.due <= now) {
             let hit = self.arming.take().map(|arming| arming.hit);
             if let Some(hit) = hit {
@@ -544,6 +551,9 @@ impl Controller {
         if self.recording {
             return vec![Effect::StopRecording];
         }
+        if self.is_paused() {
+            return Vec::new();
+        }
         if self.panel {
             return vec![Effect::ClosePanel];
         }
@@ -601,6 +611,8 @@ impl Controller {
         }
         self.recording = active;
         if active {
+            // A recording is never out of sight because of a pause.
+            self.paused_until = None;
             if self.panel {
                 effects.push(Effect::ClosePanel);
             }
@@ -623,7 +635,10 @@ impl Controller {
     pub fn set_panel(&mut self, open: bool, now: Instant) -> Vec<Effect> {
         let mut effects = Vec::new();
         self.panel = open;
-        if open {
+        if open && self.is_paused() {
+            // It was asked for just before the pause.
+            effects.push(Effect::ClosePanel);
+        } else if open {
             self.menu_wanted = None;
             self.close_menu(false, now, &mut effects);
         }
@@ -632,11 +647,14 @@ impl Controller {
     }
 
     /// A lasting state, such as a muted microphone, began or ended. While any is
-    /// on the button stays out, and a hidden one comes out to show it. Clicking
-    /// still opens the menu.
+    /// on the button stays out. A hidden one comes out to show a state that has
+    /// just begun, so a button hidden on request stays hidden until then.
+    /// Clicking still opens the menu.
     pub fn set_live(&mut self, reason: &str, active: bool, now: Instant) -> Vec<Effect> {
+        let begins = active && !self.holds.contains(reason);
         let mut effects = self.set_hold(reason, active, now);
-        if active
+        if begins
+            && !self.is_paused()
             && matches!(
                 self.state,
                 State::Hidden | State::Leaving { .. } | State::Bump(_)
@@ -644,6 +662,86 @@ impl Controller {
         {
             self.pop_out(false, now, &mut effects);
         }
+        effects
+    }
+
+    /// Whether the button is out, or on its way out.
+    pub fn is_shown(&self) -> bool {
+        !matches!(
+            self.state,
+            State::Hidden | State::Bump(_) | State::Leaving { .. }
+        )
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused_until.is_some()
+    }
+
+    pub fn is_recording(&self) -> bool {
+        self.recording
+    }
+
+    pub fn pause_is_over(&self, now: Instant) -> bool {
+        self.paused_until.is_some_and(|until| until <= now)
+    }
+
+    /// Brings a hidden button out, without its menu.
+    pub fn show(&mut self, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        if !self.is_paused() && !self.is_shown() {
+            self.pop_out(false, now, &mut effects);
+        }
+        self.update_absorb_timer(now);
+        effects
+    }
+
+    /// Puts the button away now, even if something was keeping it out. A
+    /// recording is never hidden this way.
+    pub fn hide_on_request(&mut self, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        if self.recording {
+            return effects;
+        }
+        self.arming = None;
+        self.menu_wanted = None;
+        if self.panel {
+            effects.push(Effect::ClosePanel);
+        }
+        // Whatever asked for this has the keyboard now.
+        self.close_menu(false, now, &mut effects);
+        match self.state {
+            State::Hidden | State::Leaving { .. } => {}
+            State::Bump(_) => self.retract(now, &mut effects),
+            State::Out { center, .. } | State::Snapping { center, .. } => {
+                self.start_absorb(center, now, &mut effects);
+            }
+            State::Pulling { .. } | State::Detaching { .. } => self.hide(&mut effects),
+        }
+        self.update_absorb_timer(now);
+        effects
+    }
+
+    /// Hides the button and ignores edges and the shortcut for `length`. Not
+    /// possible during a recording.
+    pub fn pause(&mut self, length: Duration, now: Instant) -> Vec<Effect> {
+        if self.recording {
+            return Vec::new();
+        }
+        self.paused_until = Some(now + length);
+        self.hide_on_request(now)
+    }
+
+    /// Ends a pause. The button comes out if something should be keeping it out.
+    pub fn resume(&mut self, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        if self.paused_until.take().is_none() {
+            return effects;
+        }
+        self.blocked = false;
+        if !self.holds.is_empty() && !self.is_shown() {
+            self.pop_out(false, now, &mut effects);
+        }
+        self.update_absorb_timer(now);
         effects
     }
 
@@ -730,6 +828,10 @@ impl Controller {
     }
 
     fn update_arming(&mut self, now: Instant) {
+        if self.is_paused() {
+            self.arming = None;
+            return;
+        }
         let hit = edge::detect(&self.monitors, self.config.edges, self.cursor);
         let Some(hit) = hit else {
             self.arming = None;
@@ -1873,5 +1975,130 @@ mod tests {
         sim.controller.scene_done(id, sim.now);
         sim.wait(210);
         assert_eq!(sim.center(), (1896, 500));
+    }
+
+    const HOUR: Duration = Duration::from_secs(3600);
+
+    impl Sim {
+        fn pause(&mut self) -> Vec<Effect> {
+            self.controller.pause(HOUR, self.now)
+        }
+
+        /// Lets the renderer finish leaving.
+        fn settle(&mut self) {
+            self.wait(2000);
+        }
+    }
+
+    #[test]
+    fn show_brings_the_button_out_and_hide_puts_it_away() {
+        let mut sim = Sim::new();
+        sim.to((900, 500));
+        assert!(!sim.controller.is_shown());
+        let effects = sim.controller.show(sim.now);
+        assert!(effects.contains(&Effect::Show));
+        assert!(sim.controller.is_shown());
+        assert!(!sim.menu_is_open());
+        // Showing a button that is out changes nothing.
+        assert!(sim.controller.show(sim.now).is_empty());
+        let effects = sim.controller.hide_on_request(sim.now);
+        assert!(!sim.controller.is_shown());
+        assert!(!effects.is_empty());
+        sim.settle();
+        assert!(matches!(sim.controller.state, State::Hidden));
+        assert_eq!(sim.controller.deadline(), None);
+    }
+
+    #[test]
+    fn hiding_beats_a_live_state_until_a_new_one_begins() {
+        let mut sim = Sim::new();
+        sim.controller.set_live("mic", true, sim.now);
+        sim.wait(2000);
+        sim.controller.hide_on_request(sim.now);
+        sim.settle();
+        // Being told again about the same state does not bring it back.
+        sim.controller.set_live("mic", true, sim.now);
+        assert!(!sim.controller.is_shown());
+        sim.controller.set_live("timer", true, sim.now);
+        assert!(sim.controller.is_shown());
+    }
+
+    #[test]
+    fn hiding_closes_the_menu_and_the_panel() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.click();
+        assert!(sim.menu_is_open());
+        sim.controller.hide_on_request(sim.now);
+        assert!(!sim.menu_is_open());
+        sim.settle();
+        sim.controller.show(sim.now);
+        sim.wait(1000);
+        sim.controller.set_panel(true, sim.now);
+        let effects = sim.controller.hide_on_request(sim.now);
+        assert!(effects.contains(&Effect::ClosePanel));
+    }
+
+    #[test]
+    fn a_pause_ignores_edges_and_the_shortcut_for_an_hour() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.pause();
+        sim.settle();
+        assert!(sim.controller.is_paused() && !sim.controller.is_shown());
+        sim.to((900, 500));
+        sim.to((1, 500));
+        assert!(!sim.wait(2000).contains(&Effect::Show));
+        assert!(sim.controller.summon(sim.now).is_empty());
+        assert!(sim.controller.show(sim.now).is_empty());
+        sim.wait(3_590_000);
+        assert!(sim.controller.is_paused());
+        sim.wait(10_000);
+        assert!(!sim.controller.is_paused());
+        // Nothing is left to wake up for, and the edges work again.
+        assert_eq!(sim.controller.deadline(), None);
+        sim.to((900, 500));
+        sim.bump();
+    }
+
+    #[test]
+    fn a_live_state_waits_for_the_pause_to_end() {
+        let mut sim = Sim::new();
+        sim.controller.set_live("mic", true, sim.now);
+        sim.wait(2000);
+        sim.pause();
+        sim.settle();
+        sim.controller.set_live("timer", true, sim.now);
+        assert!(!sim.controller.is_shown());
+        let effects = sim.controller.resume(sim.now);
+        assert!(effects.contains(&Effect::Show));
+        // Resuming twice does nothing more.
+        assert!(sim.controller.resume(sim.now).is_empty());
+    }
+
+    #[test]
+    fn a_recording_cannot_be_hidden_or_paused_and_ends_a_pause() {
+        let mut sim = Sim::new();
+        sim.controller.set_recording(true, sim.now);
+        sim.wait(2000);
+        assert!(sim.controller.hide_on_request(sim.now).is_empty());
+        assert!(sim.pause().is_empty());
+        assert!(sim.controller.is_shown() && !sim.controller.is_paused());
+        sim.controller.set_recording(false, sim.now);
+        sim.settle();
+        sim.pause();
+        sim.settle();
+        // A recording that was already on its way still appears.
+        let effects = sim.controller.set_recording(true, sim.now);
+        assert!(effects.contains(&Effect::Show));
+        assert!(!sim.controller.is_paused());
+    }
+
+    #[test]
+    fn a_panel_that_opens_during_a_pause_is_closed() {
+        let mut sim = Sim::new();
+        sim.pause();
+        let effects = sim.controller.set_panel(true, sim.now);
+        assert!(effects.contains(&Effect::ClosePanel));
     }
 }
