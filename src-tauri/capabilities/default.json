@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The overlay and its popups",
-  "windows": ["main", "selector-*", "toast-*", "panel-*"],
+  "description": "The overlay, its popups and the settings",
+  "windows": ["main", "selector-*", "toast-*", "panel-*", "settings"],
   "permissions": [
     "core:default"
   ]

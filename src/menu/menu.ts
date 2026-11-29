@@ -1,11 +1,21 @@
 /**
- * The radial menu: icon buttons around the button, usable by mouse or keyboard.
- * Choosing a group fans its actions out in place of the first ring.
+ * The menu: icon buttons around the button, or in a grid beside it, usable by
+ * mouse or keyboard. Choosing a group shows its actions in place of the first set.
  */
 import { availableActions } from "../actions";
 import { type ActionGroup, groups } from "../actions/groups";
 import type { Action } from "../actions/types";
-import { type EdgeName, ITEM_RADIUS, labelPosition, type Point, radialLayout } from "./layout";
+import {
+  type EdgeName,
+  gridLabel,
+  gridLayout,
+  gridPanel,
+  gridStep,
+  ITEM_RADIUS,
+  labelPosition,
+  type Point,
+  radialLayout,
+} from "./layout";
 import { buildMenu, type MenuEntry } from "./tree";
 
 /** Mirrors the `menu-open` scene in `controller.rs`. */
@@ -54,6 +64,14 @@ interface Choice {
   choose(): void;
 }
 
+export interface MenuStyle {
+  layout: "radial" | "grid";
+  /** The button's radius, which the menu keeps clear of. */
+  buttonRadius: number;
+  /** The order of the first ring; see `actions.menuOrder` in the settings. */
+  order: string[];
+}
+
 interface Item {
   choice: Choice;
   at: Point;
@@ -70,10 +88,13 @@ interface Open {
   entries: Entry[];
   /** The group whose ring is showing, or `null` for the first ring. */
   group: string | null;
+  /** The backing of a grid. */
+  panel: { element: HTMLDivElement; box: ReturnType<typeof gridPanel> } | null;
 }
 
 export class ActionMenu {
   private current: Open | null = null;
+  private style: MenuStyle = { layout: "radial", buttonRadius: 24, order: [] };
   /** Bumped by every open and close, so a slow availability check can be dropped. */
   private generation = 0;
 
@@ -82,6 +103,11 @@ export class ActionMenu {
     private host: MenuHost,
   ) {
     window.addEventListener("keydown", (event) => this.onKey(event));
+  }
+
+  /** Applies from the next time the menu is shown. */
+  setStyle(style: MenuStyle) {
+    this.style = style;
   }
 
   async open(request: MenuRequest) {
@@ -94,7 +120,7 @@ export class ActionMenu {
       })),
     );
     if (generation !== this.generation) return;
-    const entries = buildMenu<Ready, ActionGroup>(actions, groups);
+    const entries = buildMenu<Ready, ActionGroup>(actions, groups, this.style.order);
     if (entries.length === 0) {
       this.host.dismiss();
       return;
@@ -108,7 +134,8 @@ export class ActionMenu {
     tooltip.className = "menu-tooltip";
     tooltip.hidden = true;
     this.container.append(root);
-    this.current = { root, tooltip, items: [], active: -1, request, entries, group: null };
+    const state = { root, tooltip, items: [], active: -1, request, entries };
+    this.current = { ...state, group: null, panel: null };
     this.showRing(null, request.keyboard ? 0 : -1);
   }
 
@@ -173,7 +200,12 @@ export class ActionMenu {
     // How the menu is being used decides what the next ring pre-selects.
     const choices = this.choices(open, groupId, active >= 0);
     const [left, top, right, bottom] = request.bounds;
-    const points = radialLayout(choices.length, request.edge, { left, top, right, bottom });
+    const bounds = { left, top, right, bottom };
+    const grid = this.style.layout === "grid";
+    const points = grid
+      ? gridLayout(choices.length, request.edge, bounds, this.style.buttonRadius)
+      : radialLayout(choices.length, request.edge, bounds);
+    root.classList.toggle("menu-grid", grid);
     open.items = choices.map((choice, index): Item => {
       const at = points[index];
       const element = document.createElement("button");
@@ -199,12 +231,27 @@ export class ActionMenu {
       });
       return { choice, at, element };
     });
-    root.replaceChildren(...open.items.map((item) => item.element), tooltip);
+    open.panel = grid ? this.panelFor(request, points) : null;
+    root.replaceChildren(
+      ...(open.panel ? [open.panel.element] : []),
+      ...open.items.map((item) => item.element),
+      tooltip,
+    );
     tooltip.hidden = true;
     open.active = -1;
     root.focus();
     if (active >= 0) this.highlight(active);
     else this.reportShapes();
+  }
+
+  private panelFor(request: MenuRequest, points: Point[]): NonNullable<Open["panel"]> {
+    const box = gridPanel(points);
+    const element = document.createElement("div");
+    element.className = "menu-panel";
+    element.style.width = `${box.width}px`;
+    element.style.height = `${box.height}px`;
+    this.position(element, request, box.x, box.y);
+    return { element, box };
   }
 
   /** Fades the menu out. The backend decides when this happens. */
@@ -249,17 +296,16 @@ export class ActionMenu {
     const size = { width: tooltip.offsetWidth, height: tooltip.offsetHeight };
     const [left, top, right, bottom] = request.bounds;
     const half = window.innerWidth / 2;
-    const { x, y } = labelPosition(
-      items.map((item) => item.at),
-      index,
-      size,
-      {
-        left: Math.max(left, -half - request.dx),
-        top: Math.max(top, -half - request.dy),
-        right: Math.min(right, half - request.dx),
-        bottom: Math.min(bottom, half - request.dy),
-      },
-    );
+    const area = {
+      left: Math.max(left, -half - request.dx),
+      top: Math.max(top, -half - request.dy),
+      right: Math.min(right, half - request.dx),
+      bottom: Math.min(bottom, half - request.dy),
+    };
+    const places = items.map((item) => item.at);
+    const { x, y } = open.panel
+      ? gridLabel(places, size, area)
+      : labelPosition(places, index, size, area, this.style.buttonRadius);
     this.position(tooltip, request, x, y);
     tooltip.dataset.x = String(x);
     tooltip.dataset.y = String(y);
@@ -276,6 +322,11 @@ export class ActionMenu {
       height: 2 * (ITEM_RADIUS + RIM),
       round: true,
     }));
+    if (open.panel) {
+      // The whole panel takes clicks, so one between items does not fall through.
+      const { x, y, width, height } = open.panel.box;
+      shapes.push({ x: dx + x, y: dy + y, width, height, round: false });
+    }
     if (!open.tooltip.hidden) {
       shapes.push({
         x: dx + Number(open.tooltip.dataset.x),
@@ -306,6 +357,11 @@ export class ActionMenu {
       const from = open.active < 0 ? (by > 0 ? -1 : 0) : open.active;
       this.highlight((from + by + count) % count);
     };
+    if (open.panel && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+      this.highlight(gridStep(open.active, event.key as Parameters<typeof gridStep>[1], count));
+      event.preventDefault();
+      return;
+    }
     switch (event.key) {
       case "ArrowRight":
       case "ArrowDown":

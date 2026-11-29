@@ -37,10 +37,28 @@ const POLL: Duration = Duration::from_millis(5);
 const AUDIO_DELAY: u64 = RATE / 5;
 /// The H.264 encoder rejects very small pictures.
 const SMALLEST_SIDE: u32 = 64;
-/// Bits per pixel per frame: about 8 Mbit/s for 1080p at 30 frames a second.
-const BITS_PER_PIXEL: f64 = 0.13;
-
 type Error = Box<dyn std::error::Error + Send + Sync>;
+
+/// How many bits the picture is given: more is sharper and makes larger files.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quality {
+    Low,
+    #[default]
+    Medium,
+    High,
+}
+
+/// Bits per second for video of this size and rate. Medium is about 8 Mbit/s for
+/// 1080p at 30 frames a second.
+fn bitrate(width: i32, height: i32, fps: u32, quality: Quality) -> u32 {
+    let per_pixel_per_frame = match quality {
+        Quality::Low => 0.07,
+        Quality::Medium => 0.13,
+        Quality::High => 0.22,
+    };
+    (f64::from(width * height) * f64::from(fps) * per_pixel_per_frame) as u32
+}
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +66,8 @@ pub struct Options {
     pub system_audio: bool,
     pub microphone: bool,
     pub fps: u32,
+    #[serde(default)]
+    pub quality: Quality,
 }
 
 pub struct Job {
@@ -192,13 +212,13 @@ fn record(job: Job, stop: &AtomicBool, started: impl FnOnce()) -> Result<Summary
         }
     }
 
-    let bitrate = f64::from(area.width * area.height) * f64::from(fps) * BITS_PER_PIXEL;
+    let bitrate = bitrate(area.width, area.height, fps, job.options.quality);
     let mut encoder = VideoEncoder::new(
         VideoSettingsBuilder::new(area.width as u32, area.height as u32)
             // The library's default, HEVC, does not play on every PC.
             .sub_type(VideoSettingsSubType::H264)
             .frame_rate(fps)
-            .bitrate(bitrate as u32),
+            .bitrate(bitrate),
         AudioSettingsBuilder::new().disabled(sources.is_empty()),
         ContainerSettingsBuilder::new(),
         &job.path,
@@ -296,6 +316,18 @@ pub fn remove_if_empty(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn higher_quality_gets_more_bits() {
+        let at = |quality| bitrate(1920, 1080, 30, quality);
+        assert_eq!(at(Quality::Medium), 8_087_040);
+        assert!(at(Quality::Low) < at(Quality::Medium));
+        assert!(at(Quality::Medium) < at(Quality::High));
+        // Options from before quality could be chosen still work.
+        let options: Options =
+            serde_json::from_str(r#"{"systemAudio":true,"microphone":false,"fps":30}"#).unwrap();
+        assert_eq!(options.quality, Quality::Medium);
+    }
 
     fn area(x: i32, y: i32, width: i32, height: i32) -> Rect {
         Rect {

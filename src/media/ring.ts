@@ -1,7 +1,7 @@
 /**
  * The optional ring around the button showing how far the current track has got.
- * It watches the player only while the button is out, and ticks only while
- * something is playing.
+ * When turned on, it watches the player only while the button is out, and ticks
+ * only while something is playing.
  */
 import { invoke } from "@tauri-apps/api/core";
 import type { Snapshot } from "../panel/types";
@@ -15,6 +15,10 @@ const INSET = 2.5;
 const TICK_MS = 1000;
 
 export class ProgressRing {
+  private enabled = false;
+  /** Where the button is, while it is out. */
+  private at: { dx: number; dy: number } | null = null;
+  /** Whether the player is being watched and the ring may be drawn. */
   private visible = false;
   private suppressed = false;
   private track: Snapshot["track"] = null;
@@ -26,32 +30,46 @@ export class ProgressRing {
     private arc: SVGCircleElement,
     size: number,
   ) {
-    const radius = size / 2 - INSET;
-    const side = size;
-    element.setAttribute("viewBox", `${-side / 2} ${-side / 2} ${side} ${side}`);
-    element.style.width = element.style.height = `${side}px`;
-    arc.setAttribute("r", String(radius));
+    this.resize(size);
     // Measures the circle as 100 units, so the dash is simply a percentage.
     arc.setAttribute("pathLength", "100");
   }
 
+  resize(size: number) {
+    this.element.setAttribute("viewBox", `${-size / 2} ${-size / 2} ${size} ${size}`);
+    this.element.style.width = this.element.style.height = `${size}px`;
+    this.arc.setAttribute("r", String(size / 2 - INSET));
+  }
+
+  enable(enabled: boolean) {
+    this.enabled = enabled;
+    this.sync();
+  }
+
   /** The button is out, `dx`, `dy` from the window's centre. */
   show(dx: number, dy: number) {
-    this.element.style.left = `calc(50% + ${dx}px - ${this.element.style.width} / 2)`;
-    this.element.style.top = `calc(50% + ${dy}px - ${this.element.style.height} / 2)`;
-    if (!this.visible) {
-      this.visible = true;
-      // Anything remembered from last time may be out of date.
-      this.track = null;
-      void invoke("media_watch_ring", { active: true });
-    }
-    this.draw();
+    this.at = { dx, dy };
+    this.sync();
   }
 
   hide() {
-    if (!this.visible) return;
-    this.visible = false;
-    void invoke("media_watch_ring", { active: false });
+    this.at = null;
+    this.sync();
+  }
+
+  private sync() {
+    const visible = this.enabled && this.at !== null;
+    if (visible && this.at) {
+      const { dx, dy } = this.at;
+      this.element.style.left = `calc(50% + ${dx}px - ${this.element.style.width} / 2)`;
+      this.element.style.top = `calc(50% + ${dy}px - ${this.element.style.height} / 2)`;
+    }
+    if (visible !== this.visible) {
+      this.visible = visible;
+      // Anything remembered from last time may be out of date.
+      if (visible) this.track = null;
+      void invoke("media_watch_ring", { active: visible });
+    }
     this.draw();
   }
 

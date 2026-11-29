@@ -1,6 +1,7 @@
 /**
  * The red ring and elapsed time drawn on the button while the screen is being
- * recorded. The clock ticks only for as long as that lasts.
+ * recorded. The clock runs for as long as the recording does, whether or not
+ * the button can be seen, and redraws only while it can.
  */
 
 /** Seconds as `m:ss`, or `h:mm:ss` from an hour on. */
@@ -20,23 +21,35 @@ export class RecordingIndicator {
     private size: number,
   ) {}
 
+  resize(size: number) {
+    this.size = size;
+  }
+
+  /** The recording began. */
+  start() {
+    this.startedAt = performance.now();
+  }
+
+  /** The recording ended. */
+  stop() {
+    this.startedAt = null;
+    this.conceal();
+  }
+
   /** Shows it on the button, which sits `dx`, `dy` from the window's centre. */
   show(dx: number, dy: number) {
     this.element.style.width = this.element.style.height = `${this.size}px`;
     this.element.style.left = `calc(50% + ${dx - this.size / 2}px)`;
     this.element.style.top = `calc(50% + ${dy - this.size / 2}px)`;
     this.element.hidden = false;
-    // Moving the button redraws it without restarting the clock.
-    if (this.startedAt === null) {
-      this.startedAt = performance.now();
-      this.timer = window.setInterval(() => this.update(), 250);
-      this.update();
-    }
+    this.update();
+    if (!this.timer) this.timer = window.setInterval(() => this.update(), 250);
   }
 
-  hide() {
+  /** The button has gone from sight. */
+  conceal() {
     window.clearInterval(this.timer);
-    this.startedAt = null;
+    this.timer = 0;
     this.element.hidden = true;
   }
 

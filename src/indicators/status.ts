@@ -13,7 +13,7 @@ export interface LiveStatus {
 /** The scenes that say where the button is, or that it has gone. */
 interface ButtonScene {
   kind: string;
-  active?: boolean;
+  running?: boolean;
   dx?: number;
   dy?: number;
 }
@@ -30,14 +30,20 @@ export class StatusIndicator {
     private element: SVGSVGElement,
     private size: number,
   ) {
-    element.style.width = element.style.height = `${size}px`;
+    this.resize(size);
+  }
+
+  resize(size: number) {
+    this.size = size;
+    this.element.style.width = this.element.style.height = `${size}px`;
+    this.draw();
   }
 
   /** Keeps track of the button from the backend's scenes. */
   follow(scene: ButtonScene) {
     if (scene.kind === "free") this.at = { dx: scene.dx!, dy: scene.dy! };
     else if (["bump", "retract", "absorb", "clear"].includes(scene.kind)) this.at = null;
-    else if (scene.kind === "recording") this.recording = scene.active!;
+    else if (scene.kind === "recording-clock") this.recording = scene.running!;
     else return;
     this.draw();
   }

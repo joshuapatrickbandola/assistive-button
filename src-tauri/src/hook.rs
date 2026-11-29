@@ -8,6 +8,8 @@ pub enum Event {
     Display,
     /// Something was copied. Sent only while the window listens for it.
     Clipboard,
+    /// A fullscreen app may have opened or closed.
+    Fullscreen,
 }
 
 #[cfg(windows)]
@@ -39,7 +41,7 @@ unsafe extern "system" fn subclass(
     _id: usize,
     data: usize,
 ) -> windows::Win32::Foundation::LRESULT {
-    use windows::Win32::UI::Shell::DefSubclassProc;
+    use windows::Win32::UI::Shell::{ABN_FULLSCREENAPP, DefSubclassProc};
     use windows::Win32::UI::WindowsAndMessaging::{
         SPI_SETWORKAREA, WM_CLIPBOARDUPDATE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE,
     };
@@ -54,6 +56,10 @@ unsafe extern "system" fn subclass(
             Some(Event::Display)
         } else if message == WM_CLIPBOARDUPDATE {
             Some(Event::Clipboard)
+        } else if message == crate::fullscreen::platform::NOTICE
+            && wparam.0 == ABN_FULLSCREENAPP as usize
+        {
+            Some(Event::Fullscreen)
         } else {
             None
         };

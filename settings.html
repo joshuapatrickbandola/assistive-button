@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Assistive Button Settings</title>
+    <link rel="stylesheet" href="/src/preferences/preferences.css" />
+  </head>
+  <body>
+    <main>
+      <nav aria-label="Sections">
+        <a href="#general-heading">General</a>
+        <a href="#button-heading">Button</a>
+        <a href="#menu-heading">Menu</a>
+        <a href="#actions-heading">Actions</a>
+        <a href="#capture-heading">Capture</a>
+        <a href="#tools-heading">Tools</a>
+        <a href="#launch-heading">Launch</a>
+        <a href="#theme-heading">Appearance</a>
+      </nav>
+      <p class="intro">Changes apply as you make them.</p>
+
+      <section aria-labelledby="general-heading">
+        <h2 id="general-heading">General</h2>
+        <label class="check"><input id="startup" type="checkbox" data-setting="startup.launchAtLogin" /> Start when I sign in to Windows</label>
+        <p id="startup-message" class="hint indented" role="status"></p>
+        <label class="check"><input type="checkbox" data-setting="button.hideInFullscreen" /> Hide while a fullscreen app or game is in front</label>
+        <p class="hint indented">
+          No edge bumps, and a button that is out goes away. The shortcut still works. A recording
+          carries on unseen; the shortcut stops it.
+        </p>
+      </section>
+
+      <section aria-labelledby="button-heading">
+        <h2 id="button-heading">Button</h2>
+        <label class="row" for="size">
+          <span>Size</span>
+          <input id="size" type="range" step="2" data-setting="button.size" data-unit="px" />
+          <output for="size"></output>
+        </label>
+        <label class="row" for="hover">
+          <span>Rest on an edge for</span>
+          <input id="hover" type="range" step="50" data-setting="button.hoverDelayMs" data-unit="ms" />
+          <output for="hover"></output>
+        </label>
+        <label class="row" for="pull">
+          <span>Pull-out distance</span>
+          <input id="pull" type="range" step="5" data-setting="button.pullThreshold" data-unit="px" />
+          <output for="pull"></output>
+        </label>
+        <label class="row" for="absorb">
+          <span>Absorbed after</span>
+          <input id="absorb" type="range" step="500" data-setting="button.absorbDelayMs" data-unit="s" />
+          <output for="absorb"></output>
+        </label>
+        <fieldset>
+          <legend>Screen edges</legend>
+          <div class="edges">
+            <label>Left <select data-setting="button.edges.left"></select></label>
+            <label>Right <select data-setting="button.edges.right"></select></label>
+            <label>Top <select data-setting="button.edges.top"></select></label>
+            <label>Bottom <select data-setting="button.edges.bottom"></select></label>
+          </div>
+          <p class="hint">
+            Automatic turns an edge off if the taskbar is on it. "Takes it back" shows no bump
+            there, but the button can still stick to that edge and be absorbed by it.
+          </p>
+        </fieldset>
+      </section>
+
+      <section aria-labelledby="menu-heading">
+        <h2 id="menu-heading">Menu</h2>
+        <fieldset class="row">
+          <legend>Layout</legend>
+          <label><input type="radio" name="layout" value="radial" data-setting="menu.layout" /> Radial</label>
+          <label><input type="radio" name="layout" value="grid" data-setting="menu.layout" /> Grid</label>
+        </fieldset>
+        <div class="row" role="group" aria-labelledby="shortcut-label">
+          <span id="shortcut-label">Shortcut</span>
+          <kbd id="shortcut"></kbd>
+          <button id="record" type="button">Change</button>
+          <button id="remove" type="button">Remove</button>
+        </div>
+        <p id="shortcut-message" class="hint" role="status"></p>
+      </section>
+
+      <section aria-labelledby="actions-heading">
+        <h2 id="actions-heading">Actions</h2>
+        <p class="hint">
+          Untick what you do not want in the menu. Drag a handle to reorder, or focus it and press
+          Up or Down. A switch that is on stays in the menu until you turn it off.
+        </p>
+        <ul id="actions" class="sortable" aria-label="Menu"></ul>
+      </section>
+
+      <section aria-labelledby="capture-heading">
+        <h2 id="capture-heading">Capture</h2>
+        <div class="row top" role="group" aria-labelledby="folder-label">
+          <span id="folder-label">Save to</span>
+          <div class="stack">
+            <span id="folder" class="path"></span>
+            <div class="buttons">
+              <button id="folder-choose" type="button">Choose folder…</button>
+              <button id="folder-default" type="button">Use default</button>
+            </div>
+          </div>
+        </div>
+        <label class="row" for="fps">
+          <span>Frame rate</span>
+          <input id="fps" type="range" step="5" data-setting="capture.recording.fps" data-unit="fps" />
+          <output for="fps"></output>
+        </label>
+        <label class="row">
+          <span>Recording quality</span>
+          <select data-setting="capture.recording.quality">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" data-setting="capture.recording.systemAudio" /> Record the computer's sound</label>
+        <label class="check"><input type="checkbox" data-setting="capture.recording.microphone" /> Record the microphone</label>
+        <p class="hint">
+          Recordings are MP4 files. Sound comes from your Windows default devices. Higher quality
+          and frame rates make larger files and use more of the processor. Changes apply from the
+          next capture.
+        </p>
+      </section>
+
+      <section aria-labelledby="tools-heading">
+        <h2 id="tools-heading">Tools</h2>
+        <label class="check"><input type="checkbox" data-setting="clipboardHistory.enabled" /> Clipboard history</label>
+        <p class="hint indented">
+          Keeps your last 20 copies in memory only. Copies that apps mark as private are left out,
+          but not every app does this, so a password can still appear. Turning it off clears it.
+        </p>
+        <label class="check"><input type="checkbox" data-setting="media.progressRing" /> Show the music progress ring on the button</label>
+        <label class="row">
+          <span>Focus minutes</span>
+          <input type="number" step="any" data-setting="timer.focusMinutes" />
+        </label>
+        <label class="row">
+          <span>Break minutes</span>
+          <input type="number" step="any" data-setting="timer.breakMinutes" />
+        </label>
+        <fieldset class="row">
+          <legend>Color picker copies</legend>
+          <label><input type="radio" name="color" value="hex" data-setting="colorPicker.copyAs" /> HEX</label>
+          <label><input type="radio" name="color" value="rgb" data-setting="colorPicker.copyAs" /> RGB</label>
+        </fieldset>
+        <label class="row">
+          <span>Text from screen</span>
+          <select id="language" data-setting="ocr.language">
+            <option value="">Your Windows languages</option>
+          </select>
+        </label>
+      </section>
+
+      <section aria-labelledby="launch-heading">
+        <h2 id="launch-heading">Launch</h2>
+        <p class="hint">
+          Added after Downloads and Screenshots in the Launch list. Items open as if you had
+          double-clicked them, so add only what you trust. An item with no location is left out.
+        </p>
+        <h3>Folders</h3>
+        <div id="launch-folders"></div>
+        <h3>Favorites (up to six)</h3>
+        <div id="launch-favorites"></div>
+      </section>
+
+      <section aria-labelledby="theme-heading">
+        <h2 id="theme-heading">Appearance</h2>
+        <fieldset class="row">
+          <legend>Theme</legend>
+          <label><input type="radio" name="theme" value="system" data-setting="theme" /> Same as Windows</label>
+          <label><input type="radio" name="theme" value="light" data-setting="theme" /> Light</label>
+          <label><input type="radio" name="theme" value="dark" data-setting="theme" /> Dark</label>
+        </fieldset>
+      </section>
+
+      <p id="problem" role="alert" hidden></p>
+    </main>
+    <script type="module" src="/src/preferences/main.ts"></script>
+  </body>
+</html>

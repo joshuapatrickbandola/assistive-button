@@ -1,0 +1,320 @@
+:root {
+  color-scheme: light dark;
+  --surface: rgb(250 250 252);
+  --card: rgb(255 255 255);
+  --ink: rgb(28 28 32);
+  --soft: rgb(96 96 104);
+  --rim: rgb(0 0 0 / 0.14);
+  --accent: rgb(0 103 192);
+  --bad: rgb(176 0 32);
+  accent-color: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: rgb(32 32 36);
+    --card: rgb(44 44 49);
+    --ink: rgb(244 244 246);
+    --soft: rgb(170 170 178);
+    --rim: rgb(255 255 255 / 0.14);
+    --accent: rgb(96 205 255);
+    --bad: rgb(255 138 150);
+  }
+}
+
+html {
+  background: var(--surface);
+  color: var(--ink);
+  font: 14px/20px "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 12px 20px 24px;
+}
+
+section {
+  margin-bottom: 14px;
+  padding: 4px 16px 12px;
+  border: 1px solid var(--rim);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+h2 {
+  margin: 8px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 34px;
+}
+
+.row > span:first-child,
+.row > legend {
+  flex: 0 0 140px;
+}
+
+input[type="range"] {
+  flex: 1;
+  min-width: 120px;
+}
+
+output {
+  flex: 0 0 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+}
+
+/* A legend only lines up with its row when floated into it. */
+fieldset.row > legend {
+  float: left;
+}
+
+.edges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px 16px;
+  margin-top: 6px;
+}
+
+.edges label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+select,
+button {
+  box-sizing: border-box;
+  height: 30px;
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+select {
+  width: 135px;
+}
+
+button {
+  padding: 0 12px;
+}
+
+button:disabled {
+  opacity: 0.4;
+}
+
+kbd {
+  min-width: 130px;
+  font: 600 13px/20px "Segoe UI", system-ui, sans-serif;
+}
+
+nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: -12px -20px 0;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--rim);
+  background: var(--surface);
+}
+
+nav a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* So that the bar does not cover a heading jumped to. */
+h2 {
+  scroll-margin-top: 56px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+/* Both classes, so that it outranks the plain hint below. */
+.hint.indented {
+  margin: 0 0 6px 24px;
+}
+
+/* A row whose value takes more than one line. */
+.row.top {
+  align-items: flex-start;
+  padding-top: 4px;
+}
+
+.stack {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.path {
+  overflow-wrap: anywhere;
+}
+
+input[type="number"],
+input[type="text"] {
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+input[type="number"] {
+  width: 90px;
+}
+
+.row > select {
+  width: auto;
+  min-width: 180px;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A group's own actions sit under it. */
+ul ul {
+  margin-left: 30px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  border-radius: 6px;
+}
+
+li.dragging > .item {
+  background: var(--surface);
+  outline: 1px solid var(--accent);
+}
+
+.handle {
+  flex: 0 0 24px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  cursor: grab;
+  touch-action: none;
+}
+
+li.dragging > .item > .handle {
+  cursor: grabbing;
+}
+
+.item label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.item svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.item small {
+  color: var(--soft);
+  font-size: 12px;
+}
+
+h3 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.launch-item {
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.launch-item input:first-of-type {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+
+.launch-item input:nth-of-type(2) {
+  flex: 3 1 150px;
+  min-width: 0;
+}
+
+.intro,
+.hint {
+  color: var(--soft);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.hint {
+  margin: 8px 0 0;
+}
+
+.hint:empty {
+  display: none;
+}
+
+.hint.bad,
+#problem {
+  color: var(--bad);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

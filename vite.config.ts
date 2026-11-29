@@ -8,7 +8,7 @@ export default defineConfig(() => ({
   // One page for each kind of window.
   build: {
     rollupOptions: {
-      input: ["index.html", "selector.html", "toast.html", "music.html", "launch.html", "levels.html", "note.html", "clipboard.html"],
+      input: ["index.html", "selector.html", "toast.html", "music.html", "launch.html", "levels.html", "note.html", "clipboard.html", "settings.html"],
     },
   },
 

@@ -2,6 +2,7 @@
 //! offline: nothing leaves the computer.
 
 use super::picture::Picture;
+use serde::Serialize;
 
 /// Recognition is poor on the small text of a screen, so pictures smaller than
 /// this on their longer side are enlarged first.
@@ -92,6 +93,41 @@ fn recognise(picture: &Picture, language: &str) -> Result<String, String> {
 #[cfg(not(windows))]
 pub fn read(_picture: &Picture, _language: &str) -> Result<String, String> {
     Err("only supported on Windows".into())
+}
+
+/// A language Windows can recognise text in.
+#[derive(Debug, Serialize)]
+pub struct Choice {
+    /// Such as `en-US`.
+    pub tag: String,
+    pub name: String,
+}
+
+/// The recognisers installed on this computer.
+#[cfg(windows)]
+pub fn languages() -> Vec<Choice> {
+    use windows::Media::Ocr::OcrEngine;
+
+    let list = || -> windows::core::Result<Vec<Choice>> {
+        OcrEngine::AvailableRecognizerLanguages()?
+            .into_iter()
+            .map(|language| {
+                Ok(Choice {
+                    tag: language.LanguageTag()?.to_string(),
+                    name: language.DisplayName()?.to_string(),
+                })
+            })
+            .collect()
+    };
+    list().unwrap_or_else(|error| {
+        eprintln!("could not list the text recognition languages: {error}");
+        Vec::new()
+    })
+}
+
+#[cfg(not(windows))]
+pub fn languages() -> Vec<Choice> {
+    Vec::new()
 }
 
 /// Whether Windows can recognise text in any of the user's languages.

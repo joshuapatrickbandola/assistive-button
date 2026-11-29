@@ -13,8 +13,8 @@ use crate::edge::{Edge, Point, Rect};
 use crate::stage::Stage;
 use crate::{media, note, popup, system};
 
-/// Space between the button's centre and the panel: its radius and a gap.
-const FROM_BUTTON: f64 = 24.0 + 10.0;
+/// Space between the button and the panel.
+const GAP: f64 = 10.0;
 /// Space kept to the sides of the work area.
 const MARGIN: f64 = 8.0;
 const LOAD_TIMEOUT: Duration = Duration::from_secs(6);
@@ -96,9 +96,16 @@ impl Panel {
 
 /// Where the panel goes: on the screen side of the button, centred on it, and
 /// kept inside `area`. Everything is in physical pixels.
-fn place(center: Point, edge: Edge, size: (i32, i32), area: Rect, scale: f64) -> Point {
+fn place(
+    center: Point,
+    edge: Edge,
+    size: (i32, i32),
+    area: Rect,
+    scale: f64,
+    button: f64,
+) -> Point {
     let px = |logical: f64| (logical * scale).round() as i32;
-    let (away, margin) = (px(FROM_BUTTON), px(MARGIN));
+    let (away, margin) = (px(button / 2.0 + GAP), px(MARGIN));
     let (x, y) = match edge {
         Edge::Left => (center.0 + away, center.1 - size.1 / 2),
         Edge::Right => (center.0 - away - size.0, center.1 - size.1 / 2),
@@ -177,7 +184,8 @@ fn open_window(
             (width * scale).round() as i32,
             (height * scale).round() as i32,
         );
-        let (x, y) = place(center, edge, size, work, scale);
+        let button = app.state::<Stage>().button_size();
+        let (x, y) = place(center, edge, size, work, scale, button);
         window.set_position(PhysicalPosition::new(x, y))?;
         // Arriving on a monitor with another scale can change the size.
         window.set_size(logical)?;
@@ -292,24 +300,45 @@ mod tests {
     #[test]
     fn opens_on_the_screen_side_of_the_button() {
         let size = (312, 156);
-        assert_eq!(place((24, 500), Edge::Left, size, AREA, 1.0), (58, 422));
         assert_eq!(
-            place((1896, 500), Edge::Right, size, AREA, 1.0),
+            place((24, 500), Edge::Left, size, AREA, 1.0, 48.0),
+            (58, 422)
+        );
+        assert_eq!(
+            place((1896, 500), Edge::Right, size, AREA, 1.0, 48.0),
             (1550, 422)
         );
-        assert_eq!(place((900, 24), Edge::Top, size, AREA, 1.0), (744, 58));
         assert_eq!(
-            place((900, 1008), Edge::Bottom, size, AREA, 1.0),
+            place((900, 24), Edge::Top, size, AREA, 1.0, 48.0),
+            (744, 58)
+        );
+        assert_eq!(
+            place((900, 1008), Edge::Bottom, size, AREA, 1.0, 48.0),
             (744, 818)
+        );
+    }
+
+    #[test]
+    fn stands_clear_of_a_larger_button() {
+        let size = (312, 156);
+        assert_eq!(
+            place((36, 500), Edge::Left, size, AREA, 1.0, 72.0),
+            (82, 422)
         );
     }
 
     #[test]
     fn stays_inside_the_work_area_near_corners() {
         let size = (312, 156);
-        assert_eq!(place((24, 64), Edge::Left, size, AREA, 1.0), (58, 8));
-        assert_eq!(place((24, 1010), Edge::Left, size, AREA, 1.0), (58, 868));
-        assert_eq!(place((1855, 24), Edge::Top, size, AREA, 1.0), (1600, 58));
+        assert_eq!(place((24, 64), Edge::Left, size, AREA, 1.0, 48.0), (58, 8));
+        assert_eq!(
+            place((24, 1010), Edge::Left, size, AREA, 1.0, 48.0),
+            (58, 868)
+        );
+        assert_eq!(
+            place((1855, 24), Edge::Top, size, AREA, 1.0, 48.0),
+            (1600, 58)
+        );
     }
 
     #[test]
@@ -321,7 +350,7 @@ mod tests {
             height: 1400,
         };
         assert_eq!(
-            place((-2524, 700), Edge::Left, (468, 234), area, 1.5),
+            place((-2524, 700), Edge::Left, (468, 234), area, 1.5, 48.0),
             (-2473, 583)
         );
     }

@@ -1,9 +1,11 @@
+mod autostart;
 mod brightness;
 mod capture;
 mod clipboard;
 mod controller;
 mod cursor;
 mod edge;
+mod fullscreen;
 mod hook;
 mod launch;
 mod live;
@@ -11,26 +13,40 @@ mod media;
 mod mic;
 mod note;
 mod panel;
+mod picker;
 mod popup;
 mod power;
+mod preferences;
 mod shape;
 mod shortcut;
 mod stage;
+mod store;
 mod system;
 mod timer;
+mod tray;
 
 use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First, so that a second copy leaves before it sets anything up.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            // Opening the app again means wanting to see it.
+            if let Some(stage) = app.try_state::<stage::Stage>() {
+                stage.resume();
+                stage.show();
+            }
+        }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             stage::stage_init,
             stage::stage_press,
             stage::stage_done,
             stage::stage_hold,
+            preferences::appearance_set,
             shortcut::set_shortcut,
+            shortcut::shortcut_current,
             stage::stage_menu_shapes,
             stage::stage_menu_close,
             power::keep_awake_get,
@@ -57,6 +73,12 @@ pub fn run() {
             clipboard::clipboard_thumbnail,
             clipboard::clipboard_copy,
             clipboard::clipboard_clear,
+            store::settings_load,
+            store::settings_save,
+            store::settings_report,
+            picker::pick_path,
+            autostart::autostart_status,
+            autostart::autostart_apply,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,
@@ -71,6 +93,7 @@ pub fn run() {
             capture::selector_purpose,
             capture::capture_tool,
             capture::ocr_available,
+            capture::ocr_languages,
             capture::selector_done,
             popup::popup_ready,
             capture::toast_content,
@@ -85,15 +108,23 @@ pub fn run() {
         .manage(timer::Timer::default())
         .manage(note::Note::default())
         .manage(clipboard::Clipboard::default())
+        .manage(store::Store::default())
+        .manage(shortcut::Current::default())
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
             let window = app
                 .get_webview_window("main")
                 .ok_or("main window is missing")?;
-            app.manage(stage::start(window.clone()));
+            // Before the stage, which reports to it.
+            tray::create(app.handle())?;
+            let handle = app.handle().clone();
+            app.manage(stage::start(window.clone(), move |status| {
+                tray::update(&handle, status);
+            }));
             let handle = app.handle().clone();
             let overlay = window.clone();
             let copies = clipboard::start(app.handle().clone());
+            let screens = fullscreen::start(app.handle().clone(), &window);
             hook::install(&window, move |event| match event {
                 hook::Event::Display => {
                     handle.state::<stage::Stage>().displays_changed(&overlay);
@@ -101,6 +132,9 @@ pub fn run() {
                 // The worker only ends with the app.
                 hook::Event::Clipboard => {
                     let _ = copies.send(());
+                }
+                hook::Event::Fullscreen => {
+                    let _ = screens.send(());
                 }
             })?;
             let handle = app.handle().clone();
@@ -111,6 +145,11 @@ pub fn run() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                fullscreen::stop(app);
+            }
+        });
 }

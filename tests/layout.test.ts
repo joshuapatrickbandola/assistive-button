@@ -3,6 +3,10 @@ import { test } from "node:test";
 import {
   type Bounds,
   type EdgeName,
+  gridLabel,
+  gridLayout,
+  gridPanel,
+  gridStep,
   ITEM_RADIUS,
   labelPosition,
   radialLayout,
@@ -194,4 +198,64 @@ test("a label sits just beyond its item when there is room", () => {
   const box = labelPosition(items, 2, { width: 60, height: 24 }, visibleArea(middleOf.left, 0, 0));
   assert.ok(box.x > items[2].x + ITEM_RADIUS);
   assert.ok(Math.abs(box.y + 12 - items[2].y) < 1);
+});
+
+test("a grid keeps clear of any button, its own items and the screen's end", () => {
+  const screens: [EdgeName, Bounds][] = [
+    ...(Object.keys(middleOf) as EdgeName[]).map((e): [EdgeName, Bounds] => [e, middleOf[e]]),
+    ["left", { left: -24, top: -64, right: 1896, bottom: 968 }],
+    ["left", { left: -24, top: -968, right: 1896, bottom: 64 }],
+    ["top", { left: -64, top: -24, right: 1855, bottom: 1008 }],
+    ["bottom", { left: -1855, top: -1008, right: 64, bottom: 24 }],
+  ];
+  for (const [edge, screen] of screens) {
+    for (const radius of [18, 24, 36]) {
+      for (let count = 1; count <= 9; count++) {
+        const items = gridLayout(count, edge, screen, radius);
+        const where = `${edge} x${count} r${radius}`;
+        assert.equal(items.length, count);
+        const panel = gridPanel(items);
+        assert.ok(distanceToBox({ x: 0, y: 0 }, panel, panel) >= radius + 8, `button: ${where}`);
+        assert.ok(panel.x >= screen.left && panel.y >= screen.top, where);
+        assert.ok(panel.x + panel.width <= screen.right, where);
+        assert.ok(panel.y + panel.height <= screen.bottom, where);
+        // It fits the overlay window around the button.
+        for (const corner of [panel.x, panel.y, panel.x + panel.width, panel.y + panel.height]) {
+          assert.ok(Math.abs(corner) <= 270, `window: ${where} ${corner}`);
+        }
+        items.forEach((a, i) =>
+          items.slice(i + 1).forEach((b) => {
+            assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 2 * ITEM_RADIUS + 8 - 0.001, where);
+          }),
+        );
+      }
+    }
+  }
+});
+
+test("a grid's label never covers an item", () => {
+  for (const edge of Object.keys(middleOf) as EdgeName[]) {
+    for (let count = 1; count <= 7; count++) {
+      const items = gridLayout(count, edge, middleOf[edge]);
+      const size = { width: 140, height: 24 };
+      const own = gridLabel(items, size, visibleArea(middleOf[edge], 0, 0));
+      for (const item of items) {
+        assert.ok(distanceToBox(item, own, size) >= ITEM_RADIUS, `${edge} x${count}`);
+      }
+    }
+  }
+});
+
+test("arrows move through a grid by rows and columns", () => {
+  // Seven items in three columns: 0 1 2 / 3 4 5 / 6.
+  assert.equal(gridStep(-1, "ArrowDown", 7), 0);
+  assert.equal(gridStep(-1, "ArrowUp", 7), 6);
+  assert.equal(gridStep(2, "ArrowRight", 7), 3);
+  assert.equal(gridStep(0, "ArrowLeft", 7), 6);
+  assert.equal(gridStep(1, "ArrowDown", 7), 4);
+  assert.equal(gridStep(4, "ArrowDown", 7), 1);
+  assert.equal(gridStep(6, "ArrowDown", 7), 0);
+  assert.equal(gridStep(0, "ArrowUp", 7), 6);
+  assert.equal(gridStep(2, "ArrowUp", 7), 5);
+  assert.equal(gridStep(4, "ArrowUp", 7), 1);
 });
