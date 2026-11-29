@@ -303,8 +303,8 @@ impl Controller {
     }
 
     /// Applies changed settings at once. If the button's size or where it may
-    /// go changed, one that is out is put away first; if something was keeping
-    /// it out, it comes straight back in its new form.
+    /// go changed, a resting one is redrawn and settles where it now belongs. A
+    /// bump or a button still on its way is put away.
     pub fn reconfigure(&mut self, config: Config, now: Instant) -> Vec<Effect> {
         let mut effects = Vec::new();
         let reshaped = config.size != self.config.size
@@ -315,17 +315,23 @@ impl Controller {
         self.absorb_at = None;
         if reshaped {
             self.arming = None;
-            let wanted = self.is_shown() && (self.recording || !self.holds.is_empty());
-            if !matches!(self.state, State::Hidden) {
-                if self.panel {
-                    effects.push(Effect::ClosePanel);
+            match self.state {
+                State::Hidden => {}
+                State::Out { center, .. } | State::Snapping { center, .. } => {
+                    if self.panel {
+                        effects.push(Effect::ClosePanel);
+                    }
+                    self.menu_wanted = None;
+                    self.close_menu(false, now, &mut effects);
+                    let center = self.resting_place(center).unwrap_or(center);
+                    // Draws it afresh; the window then follows its new size.
+                    effects.push(Effect::Scene(Scene::Free {
+                        dx: self.offset.0,
+                        dy: self.offset.1,
+                    }));
+                    self.rest(center, &mut effects);
                 }
-                self.menu_wanted = None;
-                self.close_menu(false, now, &mut effects);
-                self.hide(&mut effects);
-            }
-            if wanted {
-                self.pop_out(false, now, &mut effects);
+                _ => self.hide(&mut effects),
             }
         }
         self.update_absorb_timer(now);
@@ -2141,41 +2147,49 @@ mod tests {
         assert!(!sim.controller.is_shown());
     }
 
-    #[test]
-    fn a_new_size_puts_the_button_away() {
-        let mut sim = Sim::new();
-        sim.pull_out();
-        sim.click();
-        let bigger = Config {
-            size: 64.0,
+    fn sized(size: f64) -> Config {
+        Config {
+            size,
             ..Config::default()
-        };
-        let effects = sim.controller.reconfigure(bigger, sim.now);
-        assert!(effects.contains(&Effect::Hide));
-        assert!(!sim.controller.is_shown() && !sim.menu_is_open());
-        assert_eq!(sim.controller.button_size(), 64.0);
-        // With nothing out, there is nothing to do.
-        assert!(sim.controller.reconfigure(bigger, sim.now).is_empty());
+        }
     }
 
     #[test]
-    fn a_button_that_must_stay_out_comes_back_in_its_new_size() {
+    fn a_resting_button_takes_a_new_size_where_it_is() {
         let mut sim = Sim::new();
-        sim.controller.set_live("timer", true, sim.now);
+        sim.pull_out();
+        sim.click();
+        let effects = sim.controller.reconfigure(sized(64.0), sim.now);
+        assert!(!effects.contains(&Effect::Hide));
+        assert!(!sim.menu_is_open());
+        // Redrawn, and flush against the edge at its new radius.
+        assert!(
+            scenes(&effects)
+                .iter()
+                .any(|s| matches!(s, Scene::Free { .. }))
+        );
+        assert_eq!(sim.center(), (32, 500));
+        assert_eq!(sim.controller.button_size(), 64.0);
+    }
+
+    #[test]
+    fn a_new_size_does_not_interrupt_a_recording() {
+        let mut sim = Sim::new();
+        sim.controller.set_recording(true, sim.now);
         sim.wait(2000);
-        let bigger = Config {
-            size: 64.0,
-            ..Config::default()
-        };
-        let effects = sim.controller.reconfigure(bigger, sim.now);
-        assert!(effects.contains(&Effect::Show));
-        assert!(sim.controller.is_shown());
-        // Unless it had been hidden on request.
-        sim.wait(2000);
-        sim.controller.hide_on_request(sim.now);
-        sim.wait(2000);
-        let effects = sim.controller.reconfigure(Config::default(), sim.now);
-        assert!(!effects.contains(&Effect::Show));
+        let effects = sim.controller.reconfigure(sized(40.0), sim.now);
+        // Clearing the drawing would restart the clock on the button.
+        assert!(!scenes(&effects).contains(&Scene::Clear));
+        assert_eq!(indicator_on(&effects), Some(true));
+    }
+
+    #[test]
+    fn a_new_size_puts_a_bump_away_and_leaves_a_hidden_button_alone() {
+        let mut sim = Sim::new();
+        sim.bump();
+        let effects = sim.controller.reconfigure(sized(64.0), sim.now);
+        assert!(effects.contains(&Effect::Hide));
+        assert!(sim.controller.reconfigure(sized(48.0), sim.now).is_empty());
     }
 
     #[test]
