@@ -323,6 +323,8 @@ pub async fn capture_screenshot(app: AppHandle, mode: Mode, folder: String) -> R
         inner.busy = false;
     }
     if let Err(error) = &outcome {
+        // A selector that could not open must not leave the button held out.
+        app.state::<Stage>().hold(SELECTING, false);
         report_failure(&app, monitor, error.clone());
     }
     outcome
