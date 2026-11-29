@@ -61,6 +61,10 @@ export interface Settings {
     };
   };
   theme: "system" | "light" | "dark";
+  startup: {
+    /** Start when you sign in to Windows. Only the built app can. */
+    launchAtLogin: boolean;
+  };
   /** Which actions the menu shows, and in what order. Ids are in `src/actions/`. */
   actions: {
     /** Left out of the menu. A switch that is on stays until it is turned off. */
@@ -96,6 +100,7 @@ export const defaultSettings: Settings = {
     recording: { systemAudio: true, microphone: false, fps: 30, quality: "medium" },
   },
   theme: "system",
+  startup: { launchAtLogin: true },
   actions: { disabled: [], order: [], menuOrder: [] },
 };
 

@@ -1,3 +1,4 @@
+mod autostart;
 mod brightness;
 mod capture;
 mod clipboard;
@@ -75,6 +76,8 @@ pub fn run() {
             store::settings_save,
             store::settings_report,
             picker::pick_path,
+            autostart::autostart_status,
+            autostart::autostart_apply,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,

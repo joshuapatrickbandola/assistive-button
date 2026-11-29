@@ -135,6 +135,11 @@ async function main() {
     await invoke("set_shortcut", { shortcut: settings.menu.shortcut }).catch((error) =>
       console.warn(error),
     );
+    // A choice made in Windows to leave it off is left alone here.
+    await invoke("autostart_apply", {
+      enabled: settings.startup.launchAtLogin,
+      explicit: false,
+    }).catch((error) => console.warn(error));
     await invoke("clipboard_set_enabled", { enabled: settings.clipboardHistory.enabled }).catch(
       (error) => console.warn(error),
     );

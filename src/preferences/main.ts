@@ -4,7 +4,7 @@ import { type EdgeMode, loadSettings, RANGES, type Settings } from "../settings"
 import { pressed } from "./accelerator";
 import { actionsSection } from "./actions-section";
 import { launchSection } from "./launch-section";
-import { captureFolder, languages } from "./options";
+import { captureFolder, languages, startAtSignIn } from "./options";
 
 const EDGE_CHOICES: [EdgeMode, string][] = [
   ["auto", "Automatic"],
@@ -118,6 +118,8 @@ async function main() {
   }
 
   captureFolder(settings, save);
+  // After the plain controls, so the setting is already up to date when it runs.
+  await startAtSignIn(settings);
   actions = actionsSection(find<HTMLElement>("#actions"), settings, save);
   actions.refresh();
   launchSection(

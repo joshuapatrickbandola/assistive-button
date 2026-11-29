@@ -9,6 +9,7 @@
   <body>
     <main>
       <nav aria-label="Sections">
+        <a href="#general-heading">General</a>
         <a href="#button-heading">Button</a>
         <a href="#menu-heading">Menu</a>
         <a href="#actions-heading">Actions</a>
@@ -18,6 +19,12 @@
         <a href="#theme-heading">Appearance</a>
       </nav>
       <p class="intro">Changes apply as you make them.</p>
+
+      <section aria-labelledby="general-heading">
+        <h2 id="general-heading">General</h2>
+        <label class="check"><input id="startup" type="checkbox" data-setting="startup.launchAtLogin" /> Start when I sign in to Windows</label>
+        <p id="startup-message" class="hint indented" role="status"></p>
+      </section>
 
       <section aria-labelledby="button-heading">
         <h2 id="button-heading">Button</h2>

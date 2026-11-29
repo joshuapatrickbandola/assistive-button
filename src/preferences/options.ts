@@ -17,6 +17,44 @@ export async function languages(select: HTMLSelectElement, chosen: string) {
   }
 }
 
+interface StartupStatus {
+  available: boolean;
+  registered: boolean;
+  blocked: boolean;
+}
+
+/** What to say under the box for starting at sign-in. */
+function startupNote(status: StartupStatus, wanted: boolean): string {
+  if (!status.available) return "Only the built app can do this, not a development build.";
+  if (wanted && status.blocked) {
+    return "Windows has this turned off under Task Manager > Startup apps. Untick and tick this box to turn it on again.";
+  }
+  return "";
+}
+
+/**
+ * Ticking the box is a clear request, so it also undoes having turned the app's
+ * startup off in Windows.
+ */
+export function startAtSignIn(settings: Settings) {
+  const box = document.querySelector<HTMLInputElement>("#startup")!;
+  const message = document.querySelector<HTMLElement>("#startup-message")!;
+  const show = async (command: string, args?: Record<string, unknown>) => {
+    try {
+      const status = await invoke<StartupStatus>(command, args);
+      message.textContent = startupNote(status, settings.startup.launchAtLogin);
+      message.classList.toggle("bad", status.available && status.blocked && box.checked);
+    } catch (error) {
+      message.textContent = `Could not change startup: ${String(error)}`;
+      message.classList.add("bad");
+    }
+  };
+  box.addEventListener("change", () => {
+    void show("autostart_apply", { enabled: box.checked, explicit: true });
+  });
+  return show("autostart_status");
+}
+
 /** Where captures are saved, chosen with the Windows folder dialog. */
 export function captureFolder(settings: Settings, save: () => void) {
   const shown = document.querySelector<HTMLElement>("#folder")!;
