@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 7 in progress (polish and release; stage 1 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 7 in progress (polish and release; stage 2 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -265,6 +265,20 @@ Starting at sign-in is `startup.launchAtLogin` (default `true`). The shortcut is
 
 The 3-second timer restarts while the button is hovered or dragged, and does not run while the menu is open. Features that need the button to stay out (a recording, a focus timer, muted mic) call the `stage_hold` command with a reason, and again with `active: false` when done.
 
+## What it costs to run
+
+Measured on the development PC (one 1920x1080 screen), with the button hidden, adding up all of the app's processes, most of which belong to the Windows web view:
+
+| | |
+|---|---|
+| CPU with the mouse still | 0.16% of one core in the latest 60-second run. Earlier builds measured 0.03% to 0.57% between runs |
+| Private memory | About 176 MB |
+| Of which held in RAM | About 10 to 25 MB, after at least 10 seconds hidden |
+
+While the button is hidden, the app asks its web view to use less memory. This moves most of its memory out of RAM; it does not free it, so the private total stays the same. Before this, about 65 to 105 MB stayed in RAM. In tests the button then appeared typically 58 ms after the shortcut instead of 31 ms (five tries, each after 15 seconds hidden). After hours hidden, or when the PC is short of memory, the first appearance may be slower; that has not been measured. [Screen recording](#screen-recording) costs far more while it runs.
+
+Nothing is checked on a timer while the app is idle: Windows tells it when something happens.
+
 ## When something goes wrong
 
 If an action or a panel fails, a notice says what did not work and why. A Launch item that cannot be opened says so in the list instead.
@@ -303,11 +317,13 @@ No admin rights are needed. The app sends nothing over the network itself; links
   - `panel.rs`, `popup.rs` the panel and other short-lived windows
   - `power.rs`, `brightness.rs`, `mic.rs`, `launch.rs` the system and launch actions
   - `timer.rs` the focus timer; `live.rs` states that keep the button out
-  - `report.rs` the log, crash and failure notices; `tray.rs` the tray icon and Quit; `autostart.rs` starting at sign-in; `fullscreen.rs` noticing fullscreen apps; `preferences.rs` the settings window and theme; `picker.rs` the folder and file dialog; `store.rs` the settings file
+  - `memory.rs` asking the web view to use less while hidden; `report.rs` the log, crash and failure notices; `tray.rs` the tray icon and Quit; `autostart.rs` starting at sign-in; `fullscreen.rs` noticing fullscreen apps; `preferences.rs` the settings window and theme; `picker.rs` the folder and file dialog; `store.rs` the settings file
 
 ## Changelog
 
 ### Phase 7: polish and release (in progress)
+- Every animation now takes about 200ms at most. The button merges into an edge in 200ms instead of 460ms.
+- Much less memory is held in RAM while the button is hidden.
 - A notice when an action or panel fails, in plain words.
 - A small local log of errors, and a notice after a crash.
 - Fixed: a screenshot of a region kept the button out for good if its selector could not open.
