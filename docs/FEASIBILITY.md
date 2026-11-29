@@ -36,6 +36,13 @@ Tauri v2 fits everything in the plan on Windows. Tauri provides transparent, fra
 - Fullscreen detection: `SHQueryUserNotificationState`.
 - Autostart: Tauri autostart plugin (registry Run key).
 
+### Findings while building Phases 6 and 7
+- Autostart does not use the Tauri plugin. The version checked (2.7.0) wrote the app's path without quotes, and would add the entry for all users if run as administrator, with no option to change either. The app writes its own quoted entry under the current user's `Run` key.
+- Fullscreen apps are noticed through the notices an app bar receives, plus a hook on the front window changing. `SHQueryUserNotificationState` and the window's size and style then decide.
+- Tauri's NSIS uninstaller already removes the startup entry named after the product.
+- The built app needs no Visual C++ redistributable.
+- Asking the web view for its low memory level while hidden moves memory out of RAM without reducing the private total.
+
 ## Permissions summary
 Nothing requires admin rights. Only the microphone privacy toggle applies (recording audio, mic mute).
 
