@@ -30,7 +30,7 @@ fn open_now(app: &AppHandle) -> tauri::Result<()> {
     }
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("settings.html".into()))
         .title("Assistive Button Settings")
-        .inner_size(560.0, 640.0)
+        .inner_size(560.0, 720.0)
         .min_inner_size(440.0, 360.0)
         .center()
         // Shown by the page once drawn, which avoids a blank flash.

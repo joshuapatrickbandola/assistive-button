@@ -82,10 +82,13 @@ fieldset {
   border: 0;
 }
 
+legend {
+  padding: 0;
+}
+
 /* A legend only lines up with its row when floated into it. */
 fieldset.row > legend {
   float: left;
-  padding: 0;
 }
 
 .edges {
