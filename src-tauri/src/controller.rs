@@ -125,6 +125,12 @@ pub enum Scene {
     },
     #[serde(rename = "menu-close")]
     MenuClose,
+    /// A recording began or ended. Sent even while the button is out of sight,
+    /// so that the time shown on it later is right.
+    #[serde(rename = "recording-clock")]
+    RecordingClock {
+        running: bool,
+    },
     /// Draw, or stop drawing, the recording indicator on the button.
     Recording {
         active: bool,
@@ -646,6 +652,7 @@ impl Controller {
             return effects;
         }
         self.recording = active;
+        effects.push(Effect::Scene(Scene::RecordingClock { running: active }));
         if active {
             // A recording is never out of sight because of a pause.
             self.paused_until = None;
@@ -1838,6 +1845,24 @@ mod tests {
         // Ending a state never brings the button out.
         let mut idle = Sim::new();
         assert!(idle.controller.set_live("mic", false, idle.now).is_empty());
+    }
+
+    #[test]
+    fn the_recording_clock_starts_and_stops_with_the_recording() {
+        let mut sim = Sim::new();
+        let clock = |effects: &[Effect]| {
+            scenes(effects).into_iter().find_map(|scene| match scene {
+                Scene::RecordingClock { running } => Some(running),
+                _ => None,
+            })
+        };
+        let started = sim.controller.set_recording(true, sim.now);
+        assert_eq!(clock(&started), Some(true));
+        sim.wait(2000);
+        let ended = sim.controller.set_recording(false, sim.now);
+        assert_eq!(clock(&ended), Some(false));
+        // Being told again changes nothing.
+        assert!(sim.controller.set_recording(false, sim.now).is_empty());
     }
 
     #[test]

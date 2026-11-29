@@ -13,6 +13,7 @@ type BackendScene =
   | Scene
   | ({ kind: "menu-open" } & MenuRequest)
   | { kind: "menu-close" }
+  | { kind: "recording-clock"; running: boolean }
   | { kind: "recording"; active: boolean; dx: number; dy: number };
 
 /** Time for the menu to fade and focus to return before an action does its work. */
@@ -81,21 +82,23 @@ async function main() {
     // The ring belongs to a button that is out, not to a bump or a goodbye.
     if (payload.kind === "free") ring.show(payload.dx, payload.dy);
     else if (["bump", "retract", "absorb", "clear"].includes(payload.kind)) ring.hide();
-    else if (payload.kind === "recording") {
-      recordingNow = payload.active;
+    else if (payload.kind === "recording-clock") {
+      recordingNow = payload.running;
       ring.suppress(recordingNow || timing);
     }
 
     if (payload.kind === "menu-open") void menu.open(payload);
     else if (payload.kind === "menu-close") menu.close();
-    else if (payload.kind === "recording") {
+    else if (payload.kind === "recording-clock") {
+      if (payload.running) recording.start();
+      else recording.stop();
+    } else if (payload.kind === "recording") {
       if (payload.active) recording.show(payload.dx, payload.dy);
-      else recording.hide();
-    }
-    else {
+      else recording.conceal();
+    } else {
       if (payload.kind === "clear") {
         menu.close();
-        recording.hide();
+        recording.conceal();
       }
       director.show(payload);
     }
