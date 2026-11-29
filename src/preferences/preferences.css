@@ -255,6 +255,27 @@ li.dragging > .item > .handle {
   font-size: 12px;
 }
 
+h3 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.launch-item {
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.launch-item input:first-of-type {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+
+.launch-item input:nth-of-type(2) {
+  flex: 3 1 150px;
+  min-width: 0;
+}
+
 .intro,
 .hint {
   color: var(--soft);

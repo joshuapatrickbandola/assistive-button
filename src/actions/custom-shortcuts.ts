@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Settings } from "../settings";
 import type { Action } from "./types";
 
-const MOST_FAVORITES = 6;
+export const MOST_FAVORITES = 6;
 
 const FOLDER_ICON = '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>';
 const STAR_ICON =

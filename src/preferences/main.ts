@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { type EdgeMode, loadSettings, RANGES, type Settings } from "../settings";
 import { pressed } from "./accelerator";
 import { actionsSection } from "./actions-section";
+import { launchSection } from "./launch-section";
 import { captureFolder, languages } from "./options";
 
 const EDGE_CHOICES: [EdgeMode, string][] = [
@@ -119,6 +120,12 @@ async function main() {
   captureFolder(settings, save);
   actions = actionsSection(find<HTMLElement>("#actions"), settings, save);
   actions.refresh();
+  launchSection(
+    find<HTMLElement>("#launch-folders"),
+    find<HTMLElement>("#launch-favorites"),
+    settings,
+    save,
+  );
 
   const shown = find<HTMLElement>("#shortcut");
   const record = find<HTMLButtonElement>("#record");
