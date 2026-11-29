@@ -1,6 +1,6 @@
 /** One action for each folder and favourite listed in the settings. */
 import { invoke } from "@tauri-apps/api/core";
-import { defaultSettings } from "../settings";
+import type { Settings } from "../settings";
 import type { Action } from "./types";
 
 const MOST_FAVORITES = 6;
@@ -23,7 +23,7 @@ function shortcut(id: string, label: string, target: string, icon: string): Acti
   };
 }
 
-export function customShortcuts(settings = defaultSettings.launch): Action[] {
+export function customShortcuts(settings: Settings["launch"]): Action[] {
   const folders = settings.folders.map((folder, index) =>
     shortcut(`launch.folder.${index}`, folder.label, folder.path, FOLDER_ICON),
   );

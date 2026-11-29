@@ -1,3 +1,4 @@
+import { loadSettings, type Settings } from "../settings";
 import { clipboardHistory } from "./clipboard-history";
 import { colorPicker } from "./color-picker";
 import { customShortcuts } from "./custom-shortcuts";
@@ -23,30 +24,33 @@ import type { Action } from "./types";
  * The single central list of actions. Add, remove or reorder actions here only.
  * The menu shows each group (see `groups.ts`) in turn, then ungrouped actions.
  */
-export const actions: Action[] = [
-  screenshotRegion,
-  screenshotFull,
-  recordRegion,
-  recordScreen,
-  textFromScreen,
-  colorPicker,
-  quickNote,
-  focusTimer,
-  clipboardHistory,
-  levels,
-  micMute,
-  keepAwake,
-  darkMode,
-  showDesktop,
-  lockScreen,
-  openDownloads,
-  openScreenshots,
-  ...customShortcuts(),
-  music,
-];
+function actionList(settings: Settings): Action[] {
+  return [
+    screenshotRegion,
+    screenshotFull,
+    recordRegion,
+    recordScreen,
+    textFromScreen,
+    colorPicker,
+    quickNote,
+    focusTimer,
+    clipboardHistory,
+    levels,
+    micMute,
+    keepAwake,
+    darkMode,
+    showDesktop,
+    lockScreen,
+    openDownloads,
+    openScreenshots,
+    ...customShortcuts(settings.launch),
+    music,
+  ];
+}
 
 /** The actions that can be used right now. One that fails the check is left out. */
-export async function availableActions(all: Action[] = actions): Promise<Action[]> {
+export async function availableActions(): Promise<Action[]> {
+  const all = actionList(await loadSettings());
   const checks = await Promise.all(all.map((action) => action.isAvailable().catch(() => false)));
   return all.filter((_, index) => checks[index]);
 }
