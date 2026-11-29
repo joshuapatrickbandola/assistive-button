@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 6 in progress (settings, autostart and tray; stage 3 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 6 (settings, autostart and tray) built, in testing. See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -17,7 +17,7 @@ Status: Phase 6 in progress (settings, autostart and tray; stage 3 of 4). See [d
 2. Press on the bump and drag away from the edge. Past about 40px it pinches off into a button. Let go sooner and it snaps back.
 3. Drag the button where you like. When you let go, it slides to the nearest edge and sticks there. Leave it alone for 3 seconds and that edge absorbs it.
 
-No bump appears while a mouse button is held, within 40px of a corner, while a fullscreen app is in front, on the right edge or the taskbar edge (by default), or where two monitors meet. The right edge still takes the button when it sticks or is absorbed. With Windows "Animation effects" turned off, simple fades replace the liquid motion.
+No bump appears while a mouse button is held, within 40px of a corner, while a [fullscreen app](#fullscreen-apps-and-games) is in front, on the right edge or the taskbar edge (by default), or where two monitors meet. The right edge still takes the button when it sticks or is absorbed. With Windows "Animation effects" turned off, simple fades replace the liquid motion.
 
 ## The tray icon
 
@@ -33,6 +33,27 @@ The app has an icon in the notification area (a black circle; Windows may keep i
 While the screen is being recorded, Hide and Pause are unavailable, so the recording stays in sight. Hovering the icon says whether the app is paused or recording.
 
 Only one copy of the app runs. Opening it again ends a pause and shows the button.
+
+## Starting with Windows
+
+The app starts when you sign in, hidden until you pull the button out. This is **on by default**; untick **Start when I sign in to Windows** under **General** in [Settings](#settings) to stop it.
+
+- Only the built app does this. A development build never adds or removes the startup entry.
+- It points at the copy of the app that is running. Until there is an installer (Phase 7), that is the file you built, `src-tauri\target\release\assistive-button.exe`: if you move or delete it, or run `cargo clean`, startup stops working until you run a built copy again. Rebuilding in the same place is fine.
+- If you turn it off in **Task Manager > Startup apps** (or Windows Settings > Apps > Startup), it stays off. Settings says so; untick and tick the box to turn it on again.
+- It is one entry, `Assistive Button`, under your own account's `Run` registry key, with the path in quotes. No administrator rights are used and no other user is affected.
+- **Quit it from the tray before `npm run tauri dev`.** Only one copy can run, so the development copy would otherwise exit at once.
+
+## Fullscreen apps and games
+
+While a fullscreen app, game, video or presentation is in front, no edge bump appears, and a button that is out disappears. It comes back afterwards if something still needs it there: a recording, a running focus timer or a muted microphone.
+
+- **The shortcut still works**, since pressing it is deliberate. The button comes out with its menu and leaves again once you are done, whatever the microphone or timer are doing. Some games keep shortcuts to themselves or draw over other windows.
+- **A recording carries on while the button is hidden**, and its clock keeps counting. Press the shortcut to stop it. Notices such as the focus timer ending still appear.
+- **Show button** in the tray menu still works.
+- To have the button and bumps stay over fullscreen apps, untick **Hide while a fullscreen app or game is in front** under **General** in Settings.
+
+Windows tells the app when to look, through the same notice the taskbar uses and when the front window changes, so nothing is checked on a timer. A window counts as fullscreen if it has no title bar and covers its whole monitor, or if Windows reports a fullscreen game or presentation.
 
 ## The menu
 
@@ -194,6 +215,7 @@ A ring holds up to seven buttons, counting Back, so a ring group holds up to six
 npm install
 npm run tauri dev      # run in development
 npm run tauri build    # produce the installer
+npm run tauri build -- --no-bundle   # build the app only
 npm test               # interface logic tests (Node 22.18 or newer)
 cd src-tauri && cargo test --lib   # backend tests
 ```
@@ -206,6 +228,7 @@ Choose **Settings** in the [tray menu](#the-tray-icon). Changes are saved and ap
 
 | Section | In the window |
 |---|---|
+| General | Start when you sign in, and hide for fullscreen apps |
 | Button | Size, how long the cursor rests on an edge, pull-out distance, how soon it is absorbed, and what each screen edge does |
 | Menu | Radial or grid layout, and the global shortcut |
 | Actions | Which actions the menu shows, and the order of groups and actions. Drag a handle, or focus it and press `Up` or `Down` |
@@ -236,14 +259,15 @@ Secrets go in `.env` (see `.env.example`), never in git.
 | `pullThreshold` | 40 | Drag distance that detaches the button |
 | `absorbDelayMs` | 3000 | How long an untouched button stays out |
 | `dragThreshold` | 5 | Pointer travel that turns a click on the button into a drag (file only) |
+| `hideInFullscreen` | true | Keep out of the way of fullscreen apps |
 
-The shortcut is `menu.shortcut` (default `Ctrl+Alt+B`; empty for none), the layout `menu.layout` (`"radial"` or `"grid"`) and the theme `theme` (`"system"`, `"light"` or `"dark"`).
+Starting at sign-in is `startup.launchAtLogin` (default `true`). The shortcut is `menu.shortcut` (default `Ctrl+Alt+B`; empty for none), the layout `menu.layout` (`"radial"` or `"grid"`) and the theme `theme` (`"system"`, `"light"` or `"dark"`).
 
 The 3-second timer restarts while the button is hovered or dragged, and does not run while the menu is open. Features that need the button to stay out (a recording, a focus timer, muted mic) call the `stage_hold` command with a reason, and again with `active: false` when done.
 
 ## Permissions and privacy
 
-No admin rights are needed. The app sends nothing over the network itself; links in your Launch list open in your browser. [Clipboard history](#clipboard-history) is off unless you turn it on, and the [quick note](#quick-note) is saved unencrypted. To find the screen edges, the app uses a low-level mouse hook (`WH_MOUSE_LL`). It only observes the pointer position and button presses; nothing is changed, stored or sent. Some security software is wary of such hooks.
+No admin rights are needed. The app sends nothing over the network itself; links in your Launch list open in your browser. [Clipboard history](#clipboard-history) is off unless you turn it on, and the [quick note](#quick-note) is saved unencrypted. To find the screen edges, the app uses a low-level mouse hook (`WH_MOUSE_LL`). It only observes the pointer position and button presses; nothing is changed, stored or sent. Some security software is wary of such hooks. To notice fullscreen apps it asks Windows for the notices the taskbar receives, and to be told when the front window changes; it looks only at that window's size, style and class. [Starting with Windows](#starting-with-windows) is on by default and adds a startup entry for your account.
 
 ## Project layout
 
@@ -269,11 +293,11 @@ No admin rights are needed. The app sends nothing over the network itself; links
   - `panel.rs`, `popup.rs` the panel and other short-lived windows
   - `power.rs`, `brightness.rs`, `mic.rs`, `launch.rs` the system and launch actions
   - `timer.rs` the focus timer; `live.rs` states that keep the button out
-  - `tray.rs` the tray icon and Quit; `preferences.rs` the settings window and theme; `picker.rs` the folder and file dialog; `store.rs` the settings file
+  - `tray.rs` the tray icon and Quit; `autostart.rs` starting at sign-in; `fullscreen.rs` noticing fullscreen apps; `preferences.rs` the settings window and theme; `picker.rs` the folder and file dialog; `store.rs` the settings file
 
 ## Changelog
 
-### Phase 6: settings, autostart and tray (in progress)
+### Phase 6: settings, autostart and tray
 - Settings are saved in a JSON file and applied without a restart.
 - A settings window for the button, the menu, the shortcut and the theme.
 - A grid menu layout, and light or dark themes.
@@ -282,6 +306,8 @@ No admin rights are needed. The app sends nothing over the network itself; links
 - Fixed: a new shortcut that was already taken left no shortcut at all.
 - A tray icon with Show/Hide, Pause for 1 hour and Quit. Quit saves a running recording first.
 - Only one copy of the app can run.
+- Starts when you sign in (on by default, built app only).
+- Gets out of the way of fullscreen apps and games, while the shortcut keeps working and recordings carry on.
 
 ### Phase 5: quick actions
 - The menu is grouped: Capture, Tools, System, Launch and Music.
