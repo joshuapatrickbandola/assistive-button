@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 6 in progress (settings, autostart and tray; stage 2 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 6 in progress (settings, autostart and tray; stage 3 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -53,6 +53,8 @@ The menu also closes when you choose an action, click the button again, drag it,
 |---|---|
 | **Capture** | Region and full-screen screenshots and recordings |
 | **Tools** | Text from screen, color picker, quick note, focus timer, clipboard history (when turned on) |
+
+You can turn actions off and change the order of groups and of the actions within them in [Settings](#settings). An action cannot be moved to another group.
 | **System** | Volume and brightness, mute microphone, keep awake, dark mode, show desktop, lock screen |
 | **Launch** | A list of folders and your favorites |
 | **Music** | The music panel |
@@ -61,7 +63,7 @@ Choosing a group fans its actions out in place of the first ring. **Back**, `Esc
 
 ### Text from screen
 
-Drag around some text on the frozen screen and it is copied. It uses the text recognition built into Windows, which works offline; nothing leaves your computer. It reads your Windows languages. To read another installed one, set `ocr.language` in the [settings file](#settings) to its tag, such as `ko`. Recognition can make mistakes, so check what you paste. If nothing is found, the clipboard is left as it was. The popup shows the start of the copied text.
+Drag around some text on the frozen screen and it is copied. It uses the text recognition built into Windows, which works offline; nothing leaves your computer. It reads your Windows languages. To read in one particular installed language, choose it under **Text from screen** in [Settings](#settings). Recognition can make mistakes, so check what you paste. If nothing is found, the clipboard is left as it was. The popup shows the start of the copied text.
 
 ### Color picker
 
@@ -77,11 +79,11 @@ The note is **unencrypted** plain text in `%APPDATA%\com.assistivebutton.app\qui
 
 **Tools > Focus timer** starts 25 minutes of focus, followed by a 5-minute break. Choose it again to stop. While it runs, the button stays out with a ring that empties (orange for focus, green for the break) and the minutes left, or seconds in the last minute. When each part ends, the Windows notification sound plays and a notice appears. It is the app's own popup, not a Windows notification.
 
-Lengths are set by `timer.focusMinutes` and `timer.breakMinutes` in the [settings file](#settings) (0.1 to 180). Quitting the app ends the timer.
+Choose the lengths under **Tools** in [Settings](#settings) (0.1 to 180 minutes). A change applies the next time you start the timer. Quitting the app ends it.
 
 ### Clipboard history
 
-**Off by default.** To turn it on, set `clipboardHistory.enabled` to `true` in the [settings file](#settings) and restart the app. **Tools > Clipboard history** then lists the last 20 things you copied, newest first. Choose one to copy it again; the list closes and your app gets the keyboard back, ready to paste. **Clear all** empties the list and leaves the clipboard as it is.
+**Off by default.** Turn it on under **Tools** in [Settings](#settings); turning it off again clears it. **Tools > Clipboard history** then lists the last 20 things you copied, newest first. Choose one to copy it again; the list closes and your app gets the keyboard back, ready to paste. **Clear all** empties the list and leaves the clipboard as it is.
 
 - **It is kept in memory only.** The history is never written to a file, and quitting the app forgets it. (Windows itself can move any app's memory to its page or hibernation file.)
 - It starts empty: only what is copied while the app is running and the setting is on is listed. That includes the screenshots, colors and text this app copies.
@@ -108,26 +110,16 @@ While the screen is being recorded, the recording ring replaces the timer and mi
 
 ### Launch
 
-The list has **Downloads** and **Screenshots**, then what you add under `launch` in the [settings file](#settings):
+The list has **Downloads** and **Screenshots**, then your own folders and up to six favorites. Add them under **Launch** in [Settings](#settings): type a name and a location, or choose **Browse…**. A favorite can be an app, a file or a link such as `https://example.com`. Drag to reorder them; Downloads and Screenshots can be turned off under **Actions**.
 
-```json
-"launch": {
-  "folders": [{ "label": "Projects", "path": "C:/Users/you/Projects" }],
-  "favorites": [
-    { "label": "Notepad", "target": "C:/Windows/notepad.exe" },
-    { "label": "Example", "target": "https://example.com" }
-  ]
-}
-```
-
-Use full paths (environment variables such as `%USERPROFILE%` are not expanded), with `/` or doubled backslashes. Up to six favorites are shown. Items open as if double-clicked, with no arguments, so only add things you trust. If one cannot be opened, the list says why.
+Use full paths (environment variables such as `%USERPROFILE%` are not expanded). Items open as if double-clicked, with no arguments, so only add things you trust. A browsed shortcut (`.lnk`) is saved as the file it points to, so any arguments in the shortcut are lost. An item without a location is left out, and if one cannot be opened, the list says why.
 
 ## Screenshots
 
 - **Screenshot screen** captures the monitor the button is on.
 - **Screenshot region** freezes and dims that monitor. Drag a box, or press `Esc` (or right-click, or switch apps) to cancel.
 
-Each one is saved as a PNG in `Pictures\AssistiveButton` and copied to the clipboard. A popup offers **Open** and **Show in folder**. To save somewhere else, set `capture.folder` in the [settings file](#settings) to a full path.
+Each one is saved as a PNG in `Pictures\AssistiveButton` and copied to the clipboard. A popup offers **Open** and **Show in folder**. To save somewhere else, choose a folder under **Capture** in [Settings](#settings).
 
 The button never appears in these captures. It is excluded only while the app is taking one, so screen sharing and other screenshot tools still see it. The mouse pointer is left out.
 
@@ -138,13 +130,14 @@ The button never appears in these captures. It is excluded only while the app is
 - Recordings are MP4 files (H.264 and AAC) in the same folder as screenshots. The mouse pointer is included; the button is not. A region's sides are rounded down to even numbers, and are at least 64px.
 - While it records, the button is also hidden from screen sharing and other capture tools.
 
-Settings are under `capture.recording` in the [settings file](#settings):
+Choose these under **Capture** in [Settings](#settings). Recordings are always MP4.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `systemAudio` | true | Record what the computer is playing (the default output device) |
 | `microphone` | false | Record the default microphone, mixed into the same track. Windows must allow desktop apps to use it (Settings > Privacy & security > Microphone) |
 | `fps` | 30 | Frames per second, 5 to 60. 15 uses noticeably less CPU and makes smaller files |
+| `quality` | `"medium"` | `"low"`, `"medium"` or `"high"`: more quality means larger files. Medium is about 8 Mbit/s at 1080p and 30 frames a second, low a little over half that, high about 1.7 times it |
 
 If an audio device cannot be opened, the video is still recorded and the popup says what is missing.
 
@@ -170,7 +163,7 @@ Afterwards memory settled at about 210 MB, and stayed there over four recordings
 - Keyboard: `Tab` moves between controls, `Space` or `Enter` presses them, arrow keys move the volume, and `Esc` closes the panel. It opens with play/pause selected.
 - It also closes on its close button, a click elsewhere, switching apps, or clicking or dragging the button (or pressing the shortcut). The button stays out while it is open.
 
-Optionally, the button can show the current track's progress as a thin blue ring while it is out: set `media.progressRing` to `true` in the [settings file](#settings) (off by default). Playing music does not keep the button out, and the recording ring takes priority.
+Optionally, the button can show the current track's progress as a thin blue ring while it is out: turn it on under **Tools** in [Settings](#settings) (off by default). Playing music does not keep the button out, and the recording ring takes priority.
 
 The panel is its own window, created when opened. On the development machine its page was ready 115-250ms after being requested. It added about 30-50 MB of private memory while open; after closing, the app settled near 200 MB (about 165 MB before first use) and did not grow over repeated openings. Windows is only watched for changes while the panel is open, or while the button is out with the ring turned on.
 
@@ -191,7 +184,7 @@ export const example: Action = {
 };
 ```
 
-2. Add it to the list in `actionList` in `src/actions/index.ts`. Within a group, the list's order is the menu's order. Groups, and their order, are in `src/actions/groups.ts`. A switch can also provide `isActive()`.
+2. Add it to the list in `actionList` in `src/actions/index.ts`. Within a group, the list's order is the menu's order. Groups, and their order, are in `src/actions/groups.ts`. A switch can also provide `isActive()`. It then also appears under **Actions** in Settings, where its `id` is what is stored, so keep the id stable.
 
 A ring holds up to seven buttons, counting Back, so a ring group holds up to six actions. Where there is little room, such as near a corner, items alternate between two distances. A group with `style: "list"` opens as a list instead.
 
@@ -215,15 +208,19 @@ Choose **Settings** in the [tray menu](#the-tray-icon). Changes are saved and ap
 |---|---|
 | Button | Size, how long the cursor rests on an edge, pull-out distance, how soon it is absorbed, and what each screen edge does |
 | Menu | Radial or grid layout, and the global shortcut |
+| Actions | Which actions the menu shows, and the order of groups and actions. Drag a handle, or focus it and press `Up` or `Down` |
+| Capture | Save folder, frame rate, recording quality, and whether to record the computer's sound and the microphone |
+| Tools | Clipboard history, the music progress ring, focus and break lengths, what the color picker copies, and the text recognition language |
+| Launch | Your folders and favorites |
 | Appearance | Same as Windows, light or dark, for the menu, panels, popups and this window |
 
 A button that is resting on screen takes a new size at once. To change the shortcut, choose **Change** and press the keys. It needs `Ctrl`, `Alt` or the Windows key, except function keys. If nothing happens when you press them, Windows or another app is using those keys. If a new shortcut cannot be registered, the old one stays; if the saved one is taken when the app starts, the window says it is not working.
 
-The other settings (clipboard history, progress ring, capture, timer, color picker, text recognition and Launch entries) join the window in the next stage.
+A switch that is on, such as a muted microphone or a running focus timer, stays in the menu even if you turn that action off, until you switch it off. If every action is off, clicking the button opens no menu; turn some back on from the tray's **Settings**. Capture settings apply from the next capture. Sound comes from the Windows default devices.
 
 #### The settings file
 
-Everything is kept in `%APPDATA%\com.assistivebutton.app\settings.json`, created with the defaults on first run. For settings not yet in the window, edit the file and **quit and reopen the app**. It is read only at startup, so saving from the window replaces edits made while the app is running. Write `/` or doubled backslashes in paths. The defaults, allowed ranges and meaning of every setting are in `src/settings-schema.ts`.
+Everything is kept in `%APPDATA%\com.assistivebutton.app\settings.json`, created with the defaults on first run. Only `button.dragThreshold` has no control in the window. If you edit the file, **quit and reopen the app** afterwards. It is read only at startup, so saving from the window replaces edits made while the app is running. Write `/` or doubled backslashes in paths. The defaults, allowed ranges and meaning of every setting are in `src/settings-schema.ts`.
 
 - A value that cannot be used is replaced by a safe one while the app runs, and a notice names it. The file is left as you wrote it until you change something in the window.
 - A damaged file (not valid JSON) is kept as `settings.damaged-1.json` (then `-2`, and so on), and the app starts with the defaults.
@@ -272,7 +269,7 @@ No admin rights are needed. The app sends nothing over the network itself; links
   - `panel.rs`, `popup.rs` the panel and other short-lived windows
   - `power.rs`, `brightness.rs`, `mic.rs`, `launch.rs` the system and launch actions
   - `timer.rs` the focus timer; `live.rs` states that keep the button out
-  - `tray.rs` the tray icon and Quit; `preferences.rs` the settings window and theme; `store.rs` the settings file
+  - `tray.rs` the tray icon and Quit; `preferences.rs` the settings window and theme; `picker.rs` the folder and file dialog; `store.rs` the settings file
 
 ## Changelog
 
@@ -280,6 +277,8 @@ No admin rights are needed. The app sends nothing over the network itself; links
 - Settings are saved in a JSON file and applied without a restart.
 - A settings window for the button, the menu, the shortcut and the theme.
 - A grid menu layout, and light or dark themes.
+- Actions can be turned off and dragged into order.
+- Capture, tool and Launch settings in the window, with a folder picker and recording quality levels.
 - Fixed: a new shortcut that was already taken left no shortcut at all.
 - A tray icon with Show/Hide, Pause for 1 hour and Quit. Quit saves a running recording first.
 - Only one copy of the app can run.
