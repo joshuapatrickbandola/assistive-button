@@ -56,6 +56,8 @@ export interface Settings {
       microphone: boolean;
       /** Frames per second, 5 to 60. */
       fps: number;
+      /** Higher is sharper and makes larger files. */
+      quality: "low" | "medium" | "high";
     };
   };
   theme: "system" | "light" | "dark";
@@ -82,7 +84,7 @@ export const defaultSettings: Settings = {
   },
   capture: {
     folder: "",
-    recording: { systemAudio: true, microphone: false, fps: 30 },
+    recording: { systemAudio: true, microphone: false, fps: 30, quality: "medium" },
   },
   theme: "system",
 };
@@ -109,6 +111,7 @@ const CHOICES: Record<string, readonly string[]> = {
   "button.edges.bottom": EDGE_MODES,
   "menu.layout": ["radial", "grid"],
   "colorPicker.copyAs": ["hex", "rgb"],
+  "capture.recording.quality": ["low", "medium", "high"],
   theme: ["system", "light", "dark"],
 };
 
