@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 6 in progress (settings, autostart and tray; stage 1 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: Phase 6 in progress (settings, autostart and tray; stage 2 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
 
 ## Prerequisites (Windows 11)
 
@@ -27,6 +27,7 @@ The app has an icon in the notification area (a black circle; Windows may keep i
 |---|---|
 | **Show button** / **Hide button** | Brings the button out near the pointer, or puts it away. A shown button is absorbed again if left alone. A button you hide stays hidden even while the microphone is muted or a timer runs, until you bring it back or another such state begins |
 | **Pause for 1 hour** / **Resume** | No button, edge bumps or shortcut until the hour is up or you resume. A focus timer keeps running and still shows its notices; a muted microphone stays muted |
+| **Settings** | Opens the [settings window](#settings) |
 | **Quit** | Closes the app. A running recording is saved first, which it waits up to 20 seconds for |
 
 While the screen is being recorded, Hide and Pause are unavailable, so the recording stays in sight. Hovering the icon says whether the app is paused or recording.
@@ -35,16 +36,16 @@ Only one copy of the app runs. Opening it again ends a pause and shows the butto
 
 ## The menu
 
-Click the button, or press `Ctrl+Alt+B` anywhere. If the button is hidden, the shortcut pops it out of the edge nearest the cursor. The items fan out away from the edges.
+Click the button, or press `Ctrl+Alt+B` anywhere. If the button is hidden, the shortcut pops it out of the edge nearest the cursor. The items fan out away from the edges. With the layout set to **Grid**, they sit in rows on a small panel beside the button instead.
 
 | Key | Does |
 |---|---|
-| Arrow keys, `Tab`, `Shift+Tab` | Move between actions |
+| Arrow keys, `Tab`, `Shift+Tab` | Move between actions. In a grid, `Up` and `Down` move between rows |
 | `Home`, `End` | First or last action |
 | `Enter`, `Space` | Run the selected action |
 | `Esc` | Close the menu |
 
-The menu also closes when you choose an action, click the button again, drag it, click elsewhere or switch apps. The button stays out while the menu is open. The app takes keyboard focus only while the menu is open, and gives it back when you close it from the keyboard or the menu. The menu follows the system's light or dark theme.
+The menu also closes when you choose an action, click the button again, drag it, click elsewhere or switch apps. The button stays out while the menu is open. The app takes keyboard focus only while the menu is open, and gives it back when you close it from the keyboard or the menu. The menu follows the [theme](#settings) you choose, which by default is the Windows one.
 
 ## Menu groups
 
@@ -208,9 +209,23 @@ To quit, use **Quit** in the [tray menu](#the-tray-icon). A development copy and
 
 ### Settings
 
-Settings are kept in `%APPDATA%\com.assistivebutton.app\settings.json`, created with the defaults on first run. A settings window is coming in the next stage; until then, edit the file and **quit and reopen the app** (it is read at startup). Write `/` or doubled backslashes in paths. The defaults, allowed ranges and meaning of every setting are in `src/settings-schema.ts`.
+Choose **Settings** in the [tray menu](#the-tray-icon). Changes are saved and applied as you make them, without a restart.
 
-- A value that cannot be used is replaced by a safe one while the app runs, and a notice names it. The file is left as you wrote it.
+| Section | In the window |
+|---|---|
+| Button | Size, how long the cursor rests on an edge, pull-out distance, how soon it is absorbed, and what each screen edge does |
+| Menu | Radial or grid layout, and the global shortcut |
+| Appearance | Same as Windows, light or dark, for the menu, panels, popups and this window |
+
+A button that is resting on screen takes a new size at once. To change the shortcut, choose **Change** and press the keys. It needs `Ctrl`, `Alt` or the Windows key, except function keys. If nothing happens when you press them, Windows or another app is using those keys. If a new shortcut cannot be registered, the old one stays; if the saved one is taken when the app starts, the window says it is not working.
+
+The other settings (clipboard history, progress ring, capture, timer, color picker, text recognition and Launch entries) join the window in the next stage.
+
+#### The settings file
+
+Everything is kept in `%APPDATA%\com.assistivebutton.app\settings.json`, created with the defaults on first run. For settings not yet in the window, edit the file and **quit and reopen the app**. It is read only at startup, so saving from the window replaces edits made while the app is running. Write `/` or doubled backslashes in paths. The defaults, allowed ranges and meaning of every setting are in `src/settings-schema.ts`.
+
+- A value that cannot be used is replaced by a safe one while the app runs, and a notice names it. The file is left as you wrote it until you change something in the window.
 - A damaged file (not valid JSON) is kept as `settings.damaged-1.json` (then `-2`, and so on), and the app starts with the defaults.
 - A file that cannot be read at all is never written over.
 
@@ -218,16 +233,14 @@ Secrets go in `.env` (see `.env.example`), never in git.
 
 | `button` setting | Default | Meaning |
 |---|---|---|
-| `size` | 48 | Diameter in logical pixels |
-| `edges.left` / `right` / `top` / `bottom` | `"auto"`, except `right`: `"absorb-only"` | `"auto"` (off if the taskbar is there), `"on"`, `"absorb-only"` (no bump, but the button can stick and be absorbed there) or `"off"` |
+| `size` | 48 | Diameter in logical pixels, 36 to 72 |
+| `edges.left` / `right` / `top` / `bottom` | `"auto"`, except `right`: `"absorb-only"` | `"auto"` (off if the taskbar is there), `"on"`, `"absorb-only"` (shown as "Takes it back": no bump, but the button can stick and be absorbed there) or `"off"` |
 | `hoverDelayMs` | 400 | How long the cursor rests on an edge before the bump appears |
 | `pullThreshold` | 40 | Drag distance that detaches the button |
 | `absorbDelayMs` | 3000 | How long an untouched button stays out |
-| `dragThreshold` | 5 | Pointer travel that turns a click on the button into a drag |
+| `dragThreshold` | 5 | Pointer travel that turns a click on the button into a drag (file only) |
 
-`size` can be 36 to 72; the menu's spacing is not yet adjusted for sizes other than 48.
-
-The shortcut is `menu.shortcut` (default `Ctrl+Alt+B`; empty for none). If another app already uses it, the app says so in the terminal and runs without it. `menu.layout` and `theme` take effect in Phase 6.
+The shortcut is `menu.shortcut` (default `Ctrl+Alt+B`; empty for none), the layout `menu.layout` (`"radial"` or `"grid"`) and the theme `theme` (`"system"`, `"light"` or `"dark"`).
 
 The 3-second timer restarts while the button is hovered or dragged, and does not run while the menu is open. Features that need the button to stay out (a recording, a focus timer, muted mic) call the `stage_hold` command with a reason, and again with `active: false` when done.
 
@@ -240,7 +253,8 @@ No admin rights are needed. The app sends nothing over the network itself; links
 - `src/` UI (TypeScript)
   - `src/liquid/` WebGL renderer, springs and animation of each scene
   - `src/actions/` one file per action, registered in `src/actions/index.ts`
-  - `src/menu/` radial menu and its layout (tests in `tests/`)
+  - `src/menu/` the menu and its radial and grid layouts (tests in `tests/`)
+  - `src/preferences/` the settings window
   - `src/selector/`, `src/toast/` the screen selector (with the color magnifier) and the popup
   - `src/recording/` the indicator drawn on the button
   - `src/panel/` the music, launch, volume and brightness, quick note and clipboard history panels; `src/media/` the progress ring
@@ -258,12 +272,15 @@ No admin rights are needed. The app sends nothing over the network itself; links
   - `panel.rs`, `popup.rs` the panel and other short-lived windows
   - `power.rs`, `brightness.rs`, `mic.rs`, `launch.rs` the system and launch actions
   - `timer.rs` the focus timer; `live.rs` states that keep the button out
-  - `tray.rs` the tray icon and Quit; `store.rs` the settings file
+  - `tray.rs` the tray icon and Quit; `preferences.rs` the settings window and theme; `store.rs` the settings file
 
 ## Changelog
 
 ### Phase 6: settings, autostart and tray (in progress)
-- Settings are saved in a JSON file.
+- Settings are saved in a JSON file and applied without a restart.
+- A settings window for the button, the menu, the shortcut and the theme.
+- A grid menu layout, and light or dark themes.
+- Fixed: a new shortcut that was already taken left no shortcut at all.
 - A tray icon with Show/Hide, Pause for 1 hour and Quit. Quit saves a running recording first.
 - Only one copy of the app can run.
 
