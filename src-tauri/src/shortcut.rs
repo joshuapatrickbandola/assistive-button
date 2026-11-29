@@ -5,6 +5,7 @@ use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
+use crate::report::log_error;
 use crate::stage::Stage;
 
 /// The shortcut that is registered now; empty for none.
@@ -43,7 +44,7 @@ pub fn set_shortcut(app: AppHandle, shortcut: String) -> Result<(), String> {
             })
             .map_err(|error| {
                 let message = format!("could not register {shortcut}: {error}");
-                eprintln!("{message}");
+                log_error!("{message}");
                 message
             })?;
     }

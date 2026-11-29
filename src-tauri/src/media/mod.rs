@@ -17,6 +17,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use volume::Level;
 
+use crate::report::log_error;
+
 /// Players report one change as a burst of events.
 const SETTLE: Duration = Duration::from_millis(60);
 
@@ -98,7 +100,7 @@ pub fn watch(app: &AppHandle, watcher: &'static str, wanted: bool) {
             let app = app.clone();
             thread::spawn(move || {
                 if let Err(error) = run(&app, sender, receiver) {
-                    eprintln!("media controls stopped: {error}");
+                    log_error!("media controls stopped: {error}");
                 }
             });
         } else if let Some(sender) = &inner.sender {
@@ -132,10 +134,10 @@ fn run(
     };
     // Either half works without the other.
     let mut players = session::Players::new(notify.clone())
-        .map_err(|error| eprintln!("no media controls: {error}"))
+        .map_err(|error| log_error!("no media controls: {error}"))
         .ok();
     let mut volume = volume::Volume::new(notify)
-        .map_err(|error| eprintln!("no volume control: {error}"))
+        .map_err(|error| log_error!("no volume control: {error}"))
         .ok();
 
     publish(app, &mut players, &mut volume);
@@ -155,7 +157,7 @@ fn run(
                 Message::SetMuted(muted) => volume.as_mut().map_or(Ok(()), |v| v.set_muted(muted)),
             };
             if let Err(error) = result {
-                eprintln!("media command failed: {error}");
+                log_error!("media command failed: {error}");
             }
             match receiver.recv_timeout(SETTLE) {
                 Ok(next) => message = next,
@@ -194,7 +196,7 @@ fn publish(
         inner.art = art;
     }
     if let Err(error) = app.emit("media", snapshot) {
-        eprintln!("could not report the media state: {error}");
+        log_error!("could not report the media state: {error}");
     }
 }
 

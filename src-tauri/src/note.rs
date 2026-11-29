@@ -14,6 +14,8 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::report::log_error;
+
 const FILE: &str = "quick-note.txt";
 const PAUSE: Duration = Duration::from_millis(400);
 /// Far more than a scratchpad needs, and small enough to rewrite freely.
@@ -81,7 +83,7 @@ pub fn flush(app: &AppHandle) {
     let result = path(app).and_then(|path| write(&path, &text).map_err(|error| error.to_string()));
     let error = result.err();
     if let Some(error) = &error {
-        eprintln!("could not save the note: {error}");
+        log_error!("could not save the note: {error}");
         // Kept, to be tried again at the next change or when the panel closes.
         inner.unsaved = Some(text);
     }

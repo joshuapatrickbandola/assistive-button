@@ -17,6 +17,7 @@ mod picker;
 mod popup;
 mod power;
 mod preferences;
+mod report;
 mod shape;
 mod shortcut;
 mod stage;
@@ -29,6 +30,7 @@ use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    report::watch_for_crashes();
     tauri::Builder::default()
         // First, so that a second copy leaves before it sets anything up.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -79,6 +81,9 @@ pub fn run() {
             picker::pick_path,
             autostart::autostart_status,
             autostart::autostart_apply,
+            report::report_last_crash,
+            report::report_problem,
+            report::log_problem,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,
@@ -111,6 +116,7 @@ pub fn run() {
         .manage(store::Store::default())
         .manage(shortcut::Current::default())
         .setup(|app| {
+            report::init(app.handle());
             // Created hidden at startup, then reused for every appearance.
             let window = app
                 .get_webview_window("main")

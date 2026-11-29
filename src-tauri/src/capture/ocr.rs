@@ -4,6 +4,8 @@
 use super::picture::Picture;
 use serde::Serialize;
 
+use crate::report::log_error;
+
 /// Recognition is poor on the small text of a screen, so pictures smaller than
 /// this on their longer side are enlarged first.
 const SMALL: u32 = 600;
@@ -120,7 +122,7 @@ pub fn languages() -> Vec<Choice> {
             .collect()
     };
     list().unwrap_or_else(|error| {
-        eprintln!("could not list the text recognition languages: {error}");
+        log_error!("could not list the text recognition languages: {error}");
         Vec::new()
     })
 }

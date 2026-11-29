@@ -13,6 +13,7 @@ use tauri::{Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewWind
 use crate::controller::{Config, Controller, Effect, Focus, MenuShape};
 use crate::cursor::{self, CursorEvent};
 use crate::edge::{self, EdgeModes, Monitor, Point, Rect};
+use crate::report::log_error;
 use crate::{shape, system};
 
 /// Windows reports one display change as a burst of messages while it settles.
@@ -339,12 +340,12 @@ fn apply(window: &WebviewWindow, effects: Vec<Effect>) {
     let queued = window.run_on_main_thread(move || {
         for effect in effects {
             if let Err(error) = perform(&target, effect) {
-                eprintln!("could not update the overlay: {error}");
+                log_error!("could not update the overlay: {error}");
             }
         }
     });
     if let Err(error) = queued {
-        eprintln!("could not reach the overlay: {error}");
+        log_error!("could not reach the overlay: {error}");
     }
 }
 

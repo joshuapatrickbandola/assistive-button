@@ -36,6 +36,7 @@ mod windows_hook {
     };
 
     use super::CursorEvent;
+    use crate::report::log_error;
 
     type Handler = Box<dyn FnMut(CursorEvent) + Send>;
 
@@ -53,7 +54,7 @@ mod windows_hook {
             // message loop, which runs for as long as the app does.
             unsafe {
                 if let Err(error) = SetWindowsHookExW(WH_MOUSE_LL, Some(procedure), None, 0) {
-                    eprintln!("could not watch the mouse: {error}");
+                    log_error!("could not watch the mouse: {error}");
                     return;
                 }
                 let mut message = MSG::default();

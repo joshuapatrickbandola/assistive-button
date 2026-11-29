@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::report::log_error;
 use crate::stage::Stage;
 use crate::timer::{Timer, View};
 
@@ -35,7 +36,7 @@ fn status(app: &AppHandle) -> Status {
 fn publish(app: &AppHandle, reason: &str, active: bool) {
     app.state::<Stage>().set_live(reason, active);
     if let Err(error) = app.emit("status", status(app)) {
-        eprintln!("could not report the status: {error}");
+        log_error!("could not report the status: {error}");
     }
 }
 

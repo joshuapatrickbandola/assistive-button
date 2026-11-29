@@ -30,6 +30,7 @@ use super::audio::{Kind, Source};
 use super::mixer::{Mixer, RATE};
 use super::platform;
 use crate::edge::Rect;
+use crate::report::log_error;
 
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(5);
@@ -206,7 +207,7 @@ fn record(job: Job, stop: &AtomicBool, started: impl FnOnce()) -> Result<Summary
             Ok(source) => sources.push(source),
             // A missing device should not stop the recording.
             Err(error) => {
-                eprintln!("could not record {}: {error}", kind.name());
+                log_error!("could not record {}: {error}", kind.name());
                 missing_audio.push(kind.name());
             }
         }

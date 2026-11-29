@@ -5,6 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::AppHandle;
 
+use crate::report::log_error;
+
 static AWAKE: AtomicBool = AtomicBool::new(false);
 
 #[tauri::command]
@@ -19,7 +21,7 @@ pub fn keep_awake_set(app: AppHandle, awake: bool) -> Result<(), String> {
     // always made on the main thread, which lasts as long as the app.
     app.run_on_main_thread(move || match windows_calls::keep_awake(awake) {
         Ok(()) => AWAKE.store(awake, Ordering::Relaxed),
-        Err(error) => eprintln!("could not change keep awake: {error}"),
+        Err(error) => log_error!("could not change keep awake: {error}"),
     })
     .map_err(|error| error.to_string())
 }

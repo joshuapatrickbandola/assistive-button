@@ -23,9 +23,12 @@ use tauri::{AppHandle, Manager, State, WindowEvent};
 
 use crate::edge::Rect;
 use crate::popup;
+use crate::report::log_error;
 use crate::stage::Stage;
 use crate::system;
 use picture::Picture;
+
+pub(crate) use platform::local_time;
 
 /// Time for Windows to apply a change to what captures can see.
 const EXCLUDE_SETTLE: Duration = Duration::from_millis(80);
@@ -144,12 +147,12 @@ pub fn target_folder(app: &AppHandle, folder: &str) -> Result<PathBuf, String> {
 fn show_toast(app: &AppHandle, monitor: Rect, toast: Toast) {
     app.state::<Captures>().lock().toast = toast;
     if let Err(error) = popup::toast(app, monitor) {
-        eprintln!("could not show the toast: {error}");
+        log_error!("could not show the toast: {error}");
     }
 }
 
 fn report_failure(app: &AppHandle, monitor: Rect, error: String) {
-    eprintln!("capture failed: {error}");
+    log_error!("capture failed: {error}");
     show_toast(
         app,
         monitor,
@@ -254,7 +257,7 @@ fn select_region(app: &AppHandle, pending: Pending) -> Result<(), String> {
     thread::spawn(move || {
         thread::sleep(SELECTOR_TIMEOUT);
         if !window.is_visible().unwrap_or(true) {
-            eprintln!("the region selector did not load");
+            log_error!("the region selector did not load");
             popup::close_all(&handle, popup::SELECTOR);
         }
     });
@@ -427,7 +430,7 @@ fn finish_color(app: &AppHandle, color: color::Color, format: color::Format, mon
     let title = match copy_text(&copied) {
         Ok(()) => format!("Copied {copied}"),
         Err(error) => {
-            eprintln!("could not copy the colour: {error}");
+            log_error!("could not copy the colour: {error}");
             "Colour picked, but not copied".into()
         }
     };

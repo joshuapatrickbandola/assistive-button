@@ -11,6 +11,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
+use crate::report::log_error;
 use crate::stage::{Stage, Status};
 use crate::{capture, note, preferences};
 
@@ -155,7 +156,7 @@ pub fn update(app: &AppHandle, status: Status) {
             None => Ok(()),
         });
     if let Err(error) = result {
-        eprintln!("could not update the tray: {error}");
+        log_error!("could not update the tray: {error}");
     }
 }
 

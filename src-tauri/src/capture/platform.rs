@@ -3,6 +3,7 @@
 use tauri::WebviewWindow;
 
 use crate::edge::{Point, Rect};
+use crate::report::log_error;
 
 /// Leaves a window out of every screen capture while `hidden`. It stays visible
 /// on the screen itself.
@@ -19,7 +20,7 @@ pub fn exclude_from_capture(window: &WebviewWindow, hidden: bool) -> tauri::Resu
     };
     // SAFETY: `hwnd` is a live window owned by this process.
     if let Err(error) = unsafe { SetWindowDisplayAffinity(hwnd, affinity) } {
-        eprintln!("could not change what captures see: {error}");
+        log_error!("could not change what captures see: {error}");
     }
     Ok(())
 }
