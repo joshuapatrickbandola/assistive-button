@@ -2,23 +2,30 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: Phase 7 in progress (polish and release; stage 3 of 4). See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note.
+Status: version 1.0.0 built, in testing. See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note. [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md) lists what has yet to be tried by hand.
+
+## Features
+
+- **Out of sight until wanted:** nothing is on screen until you rest the pointer on an edge or press the shortcut.
+- **Screen capture:** screenshots and MP4 recordings of the screen or a region, with the computer's sound and optionally the microphone.
+- **Tools:** text from screen, a color picker, a quick note, a focus timer and an optional clipboard history.
+- **System:** volume and brightness, microphone mute, keep awake, dark mode, show desktop and lock screen.
+- **Launch:** your own folders, apps, files and links.
+- **Music:** what is playing, playback controls and the volume, for any player Windows knows about.
+- **Yours to arrange:** a settings window, a radial or grid menu, light and dark themes, and actions you can turn off or reorder.
+- **Out of the way:** a tray icon to pause or quit, hiding while a fullscreen app is in front, and starting when you sign in.
+
+It runs on Windows 11. It has been used on one 1920x1080 screen at 100% scale; several monitors and other scales are handled in the code but have not been tried.
 
 ## Install
 
-Run `Assistive Button_1.0.0_x64-setup.exe`. It installs for your account only, into `%LOCALAPPDATA%\Assistive Button`, without administrator rights, and adds a Start menu shortcut. It needs the WebView2 runtime, which Windows 11 includes; if it is missing, the installer downloads it from Microsoft.
+Download `Assistive.Button_1.0.0_x64-setup.exe` from the repository's **Releases** page, or [build it](#building-from-source), and run it. It installs for your account only, into `%LOCALAPPDATA%\Assistive Button`, without administrator rights, and adds a Start menu shortcut. It needs the WebView2 runtime, which Windows 11 includes; if it is missing, the installer downloads it from Microsoft.
 
 - **The installer is not signed**, so Windows may say it "protected your PC". Choose **More info**, then **Run anyway**, but only for a file you got from this project. Some security software may also flag it, since the app watches the mouse to notice the screen edges.
 - **Quit the app first** (tray icon > **Quit**) before installing, updating or uninstalling. The installer offers to close an installed copy, but it ends it at once, so a running recording would be unplayable. It does not notice a copy run from somewhere else, such as one you built; the new one would then close as soon as it opened, since only one can run.
 - **Updating:** run the newer installer. Your settings, quick note and startup choice are kept. If it asks whether to uninstall first, either answer keeps them, as long as you do not tick the box to delete the app's data.
-- **Uninstalling:** use Windows Settings > Apps > Installed apps. This removes the app, its shortcuts and its startup entry. Your settings and quick note stay in `%APPDATA%\com.assistivebutton.app`, unless you tick **Delete the application data**, which also removes the log. Screenshots and recordings are never deleted.
-
-## Building from source: prerequisites (Windows 11)
-
-- Rust (stable, MSVC) via `winget install Rustlang.Rustup`
-- Visual Studio 2022 Build Tools with the "Desktop development with C++" workload
-- Node.js 22.18+ and npm
-- WebView2 runtime (preinstalled on Windows 11)
+- **Uninstalling:** use Windows Settings > Apps > Installed apps. This removes the app, its shortcuts and its startup entry. Your settings and quick note stay in `%APPDATA%\com.assistivebutton.app`. Screenshots and recordings are not deleted.
+- **Leave "Delete the application data" unticked unless you mean it.** It **permanently deletes your settings, your quick note** and the log. They do not go to the Recycle Bin.
 
 ## Using the button
 
@@ -27,6 +34,24 @@ Run `Assistive Button_1.0.0_x64-setup.exe`. It installs for your account only, i
 3. Drag the button where you like. When you let go, it slides to the nearest edge and sticks there. Leave it alone for 3 seconds and that edge absorbs it.
 
 No bump appears while a mouse button is held, within 40px of a corner, while a [fullscreen app](#fullscreen-apps-and-games) is in front, on the right edge or the taskbar edge (by default), or where two monitors meet. The right edge still takes the button when it sticks or is absorbed. With Windows "Animation effects" turned off, simple fades replace the liquid motion.
+
+The 3-second timer restarts while the button is hovered or dragged, and does not run while the menu is open.
+
+## Keyboard shortcuts
+
+| Where | Keys | Does |
+|---|---|---|
+| Anywhere | `Ctrl+Alt+B` (can be changed in [Settings](#settings)) | Opens or closes the menu, bringing the button out if needed. During a recording it stops the recording; with a panel open it closes the panel |
+| Menu | Arrow keys, `Tab`, `Shift+Tab`; `Home`, `End` | Move between actions |
+| Menu | `Enter` or `Space` | Runs the selected action |
+| Menu | `Esc`; `Backspace` in a group | Goes back a level; `Esc` on the first level closes the menu |
+| Choosing a region | `Esc` | Cancels |
+| Color picker | Arrow keys, with `Shift` for 10 pixels | Moves one pixel |
+| Color picker | `Enter` or `Space` | Copies the color |
+| Launch list and clipboard history | `Up`, `Down`, `Enter` | Move and choose |
+| Any panel | `Esc` | Closes it |
+| Settings, on a drag handle | `Up`, `Down` | Moves that item |
+| Settings, while recording a shortcut | `Esc` | Cancels |
 
 ## The tray icon
 
@@ -43,37 +68,11 @@ While the screen is being recorded, Hide and Pause are unavailable, so the recor
 
 Only one copy of the app runs. Opening it again ends a pause and shows the button.
 
-## Starting with Windows
-
-The app starts when you sign in, hidden until you pull the button out. This is **on by default**; untick **Start when I sign in to Windows** under **General** in [Settings](#settings) to stop it.
-
-- Only the built app does this. A development build never adds or removes the startup entry.
-- It points at the copy of the app that ran last. An installed copy sets it to the installed program, replacing one that pointed elsewhere. If you also build the app yourself, running that built copy points startup at it, until the installed copy runs again.
-- If you turn it off in **Task Manager > Startup apps** (or Windows Settings > Apps > Startup), it stays off. Settings says so; untick and tick the box to turn it on again.
-- It is one entry, `Assistive Button`, under your own account's `Run` registry key, with the path in quotes. No administrator rights are used and no other user is affected.
-- **Quit it from the tray before `npm run tauri dev`.** Only one copy can run, so the development copy would otherwise exit at once.
-
-## Fullscreen apps and games
-
-While a fullscreen app, game, video or presentation is in front, no edge bump appears, and a button that is out disappears. It comes back afterwards if something still needs it there: a recording, a running focus timer or a muted microphone.
-
-- **The shortcut still works**, since pressing it is deliberate. The button comes out with its menu and leaves again once you are done, whatever the microphone or timer are doing. Some games keep shortcuts to themselves or draw over other windows.
-- **A recording carries on while the button is hidden**, and its clock keeps counting. Press the shortcut to stop it. Notices such as the focus timer ending still appear.
-- **Show button** in the tray menu still works.
-- To have the button and bumps stay over fullscreen apps, untick **Hide while a fullscreen app or game is in front** under **General** in Settings.
-
-Windows tells the app when to look, through the same notice the taskbar uses and when the front window changes, so nothing is checked on a timer. A window counts as fullscreen if it has no title bar and covers its whole monitor, or if Windows reports a fullscreen game or presentation.
-
 ## The menu
 
 Click the button, or press `Ctrl+Alt+B` anywhere. If the button is hidden, the shortcut pops it out of the edge nearest the cursor. The items fan out away from the edges. With the layout set to **Grid**, they sit in rows on a small panel beside the button instead.
 
-| Key | Does |
-|---|---|
-| Arrow keys, `Tab`, `Shift+Tab` | Move between actions. In a grid, `Up` and `Down` move between rows |
-| `Home`, `End` | First or last action |
-| `Enter`, `Space` | Run the selected action |
-| `Esc` | Close the menu |
+It can be used entirely from the [keyboard](#keyboard-shortcuts).
 
 The menu also closes when you choose an action, click the button again, drag it, click elsewhere or switch apps. The button stays out while the menu is open. The app takes keyboard focus only while the menu is open, and gives it back when you close it from the keyboard or the menu. The menu follows the [theme](#settings) you choose, which by default is the Windows one.
 
@@ -83,11 +82,11 @@ The menu also closes when you choose an action, click the button again, drag it,
 |---|---|
 | **Capture** | Region and full-screen screenshots and recordings |
 | **Tools** | Text from screen, color picker, quick note, focus timer, clipboard history (when turned on) |
-
-You can turn actions off and change the order of groups and of the actions within them in [Settings](#settings). An action cannot be moved to another group.
 | **System** | Volume and brightness, mute microphone, keep awake, dark mode, show desktop, lock screen |
 | **Launch** | A list of folders and your favorites |
 | **Music** | The music panel |
+
+You can turn actions off and change the order of groups and of the actions within them in [Settings](#settings). An action cannot be moved to another group.
 
 Choosing a group fans its actions out in place of the first ring. **Back**, `Esc` or `Backspace` returns, and `Esc` again closes the menu. A group with nothing available is hidden.
 
@@ -97,7 +96,7 @@ Drag around some text on the frozen screen and it is copied. It uses the text re
 
 ### Color picker
 
-The screen freezes, undimmed, with a magnifier beside the pointer showing the pixel's color. Click to copy it. Arrow keys move one pixel (10 with `Shift`), `Enter` picks and `Esc` cancels. `colorPicker.copyAs` chooses `"hex"` (`#12C896`) or `"rgb"`; the popup shows both. Both screen tools work on the button's monitor.
+The screen freezes, undimmed, with a magnifier beside the pointer showing the pixel's color. Click to copy it. Arrow keys move one pixel (10 with `Shift`), `Enter` or `Space` picks and `Esc` cancels. Choose HEX (`#12C896`) or RGB under **Tools** in [Settings](#settings); the popup shows both. Both screen tools work on the button's monitor.
 
 ### Quick note
 
@@ -173,7 +172,7 @@ If an audio device cannot be opened, the video is still recorded and the popup s
 
 **Quit** in the tray menu saves the recording first. If the app is instead ended from Task Manager, or crashes, while recording, the file cannot be played.
 
-Cost while recording a 1920x1080 screen, measured on the development machine across all the app's processes:
+Cost while recording a 1920x1080 screen, measured on the development machine across all the app's processes when recording was built (Phase 3):
 
 | | 30fps | 15fps |
 |---|---|---|
@@ -195,7 +194,136 @@ Afterwards memory settled at about 210 MB, and stayed there over four recordings
 
 Optionally, the button can show the current track's progress as a thin blue ring while it is out: turn it on under **Tools** in [Settings](#settings) (off by default). Playing music does not keep the button out, and the recording ring takes priority.
 
-The panel is its own window, created when opened. On the development machine its page was ready 115-250ms after being requested. It added about 30-50 MB of private memory while open; after closing, the app settled near 200 MB (about 165 MB before first use) and did not grow over repeated openings. Windows is only watched for changes while the panel is open, or while the button is out with the ring turned on.
+The panel is its own window, created when opened. When it was built (Phase 4), on the development machine its page was ready 115-250ms after being requested. It added about 30-50 MB of private memory while open; after closing, the app settled near 200 MB (about 165 MB before first use) and did not grow over repeated openings. Windows is only watched for changes while the panel is open, or while the button is out with the ring turned on.
+
+## Settings
+
+Choose **Settings** in the [tray menu](#the-tray-icon). Changes are saved and applied as you make them, without a restart.
+
+| Section | In the window |
+|---|---|
+| General | Start when you sign in, and hide for fullscreen apps |
+| Button | Size, how long the cursor rests on an edge, pull-out distance, how soon it is absorbed, and what each screen edge does |
+| Menu | Radial or grid layout, and the global shortcut |
+| Actions | Which actions the menu shows, and the order of groups and actions. Drag a handle, or focus it and press `Up` or `Down` |
+| Capture | Save folder, frame rate, recording quality, and whether to record the computer's sound and the microphone |
+| Tools | Clipboard history, the music progress ring, focus and break lengths, what the color picker copies, and the text recognition language |
+| Launch | Your folders and favorites |
+| Appearance | Same as Windows, light or dark, for the menu, panels, popups and this window |
+
+A button that is resting on screen takes a new size at once. To change the shortcut, choose **Change** and press the keys. It needs `Ctrl`, `Alt` or the Windows key, except function keys. If nothing happens when you press them, Windows or another app is using those keys. If a new shortcut cannot be registered, the old one stays; if the saved one is taken when the app starts, the window says it is not working.
+
+A switch that is on, such as a muted microphone or a running focus timer, stays in the menu even if you turn that action off, until you switch it off. If every action is off, clicking the button opens no menu; turn some back on from the tray's **Settings**. Capture settings apply from the next capture. Sound comes from the Windows default devices.
+
+### The settings file
+
+Everything is kept in `%APPDATA%\com.assistivebutton.app\settings.json`, created with the defaults on first run. Only `button.dragThreshold` has no control in the window. If you edit the file, **quit and reopen the app** afterwards. It is read only at startup, so saving from the window replaces edits made while the app is running. Write `/` or doubled backslashes in paths. The defaults, allowed ranges and meaning of every setting are in `src/settings-schema.ts`.
+
+- A value that cannot be used is replaced by a safe one while the app runs, and a notice names it. The file is left as you wrote it until you change something in the window.
+- A damaged file (not valid JSON) is kept as `settings.damaged-1.json` (then `-2`, and so on), and the app starts with the defaults.
+- A file that cannot be read at all is never written over.
+
+| `button` setting | Default | Meaning |
+|---|---|---|
+| `size` | 48 | Diameter in logical pixels, 36 to 72 |
+| `edges.left` / `right` / `top` / `bottom` | `"auto"`, except `right`: `"absorb-only"` | `"auto"` (off if the taskbar is there), `"on"`, `"absorb-only"` (shown as "Takes it back": no bump, but the button can stick and be absorbed there) or `"off"` |
+| `hoverDelayMs` | 400 | How long the cursor rests on an edge before the bump appears |
+| `pullThreshold` | 40 | Drag distance that detaches the button |
+| `absorbDelayMs` | 3000 | How long an untouched button stays out |
+| `dragThreshold` | 5 | Pointer travel that turns a click on the button into a drag (file only) |
+| `hideInFullscreen` | true | Keep out of the way of fullscreen apps |
+
+Starting at sign-in is `startup.launchAtLogin` (default `true`). The shortcut is `menu.shortcut` (default `Ctrl+Alt+B`; empty for none), the layout `menu.layout` (`"radial"` or `"grid"`) and the theme `theme` (`"system"`, `"light"` or `"dark"`).
+
+## Starting with Windows
+
+The app starts when you sign in, hidden until you pull the button out. This is **on by default**; untick **Start when I sign in to Windows** under **General** in [Settings](#settings) to stop it.
+
+- Only the built app does this. A development build never adds or removes the startup entry.
+- It points at the copy of the app that ran last. An installed copy sets it to the installed program, replacing one that pointed elsewhere. If you also build the app yourself, running that built copy points startup at it, until the installed copy runs again.
+- If you turn it off in **Task Manager > Startup apps** (or Windows Settings > Apps > Startup), it stays off. Settings says so; untick and tick the box to turn it on again.
+- It is one entry, `Assistive Button`, under your own account's `Run` registry key, with the path in quotes. No administrator rights are used and no other user is affected.
+- **Quit it from the tray before `npm run tauri dev`.** Only one copy can run, so the development copy would otherwise exit at once.
+
+## Fullscreen apps and games
+
+While a fullscreen app, game, video or presentation is in front, no edge bump appears, and a button that is out disappears. It comes back afterwards if something still needs it there: a recording, a running focus timer or a muted microphone.
+
+- **The shortcut still works**, since pressing it is deliberate. The button comes out with its menu and leaves again once you are done, whatever the microphone or timer are doing. Some games keep shortcuts to themselves or draw over other windows.
+- **A recording carries on while the button is hidden**, and its clock keeps counting. Press the shortcut to stop it. Notices such as the focus timer ending still appear.
+- **Show button** in the tray menu still works.
+- To have the button and bumps stay over fullscreen apps, untick **Hide while a fullscreen app or game is in front** under **General** in Settings.
+
+Windows tells the app when to look, through the same notice the taskbar uses and when the front window changes, so nothing is checked on a timer. A window counts as fullscreen if it has no title bar and covers its whole monitor, or if Windows reports a fullscreen game or presentation.
+
+## Permissions and privacy
+
+The app sends nothing over the network itself; links in your Launch list open in your browser. [Clipboard history](#clipboard-history) is off unless you turn it on, and the [quick note](#quick-note) is saved unencrypted. To find the screen edges, the app uses a low-level mouse hook (`WH_MOUSE_LL`). It only observes the pointer position and button presses; nothing is changed, stored or sent. Some security software is wary of such hooks. To notice fullscreen apps it asks Windows for the notices the taskbar receives, and to be told when the front window changes; it looks only at that window's size, style and class. [Starting with Windows](#starting-with-windows) is on by default and adds a startup entry for your account.
+
+**What it needs from Windows**
+
+- **No administrator rights**, to install or to use.
+- **Microphone access,** only to record the microphone: Settings > Privacy & security > Microphone must allow desktop apps. Recording the microphone is off in the app by default.
+- **WebView2**, which Windows 11 includes. No Visual C++ redistributable is needed.
+
+**What it changes**
+
+- Its own folders, `%APPDATA%\com.assistivebutton.app` (settings, quick note, log) and `%LOCALAPPDATA%\com.assistivebutton.app` (the web view's data).
+- Its startup entry, while starting at sign-in is on.
+- Screenshots and recordings, in `Pictures\AssistiveButton` or the folder you choose.
+- The clipboard, when you take a screenshot, pick a color, read text from the screen or choose an item from the clipboard history.
+- Windows settings only when you ask: dark mode, volume, brightness and microphone mute. Keep awake lasts only while the app runs.
+
+## When something goes wrong
+
+If an action or a panel fails, a notice says what did not work and why. A Launch item that cannot be opened says so in the list instead.
+
+Problems are also written to `app.log` in `%APPDATA%\com.assistivebutton.app`. When it reaches about 128 KB it becomes `app.old.log`, replacing any earlier one, so the two stay small. Nothing is sent anywhere.
+
+- The log holds the app's own messages and the system's error text, which can include **file and folder paths**, such as a Launch item's location. Look through it before sharing it.
+- It is not given clipboard contents or the quick note.
+- After a crash, the next start shows a notice. The log records where in the code it happened, but leaves out any message put together while running, since that could quote the text being worked on. A crash that kills the process outright, such as one inside Windows or a driver, leaves no trace.
+
+## What it costs to run
+
+Measured on the development PC (one 1920x1080 screen), with the button hidden, adding up all of the app's processes, most of which belong to the Windows web view:
+
+| | |
+|---|---|
+| CPU with the mouse still | 0.16% of one core in the latest 60-second run. Earlier builds measured 0.03% to 0.57% between runs |
+| Private memory | About 176 MB |
+| Of which held in RAM | About 10 to 25 MB, after at least 10 seconds hidden |
+
+While the button is hidden, the app asks its web view to use less memory. This moves most of its memory out of RAM; it does not free it, so the private total stays the same. Before this, about 65 to 105 MB stayed in RAM. In tests the button then appeared typically 58 ms after the shortcut instead of 31 ms (five tries, each after 15 seconds hidden). After hours hidden, or when the PC is short of memory, the first appearance may be slower; that has not been measured. [Screen recording](#screen-recording) costs far more while it runs.
+
+Nothing is checked on a timer while the app is idle: Windows tells it when something happens.
+
+These figures were taken before the final change of name, version number and icon.
+
+## Building from source
+
+You need, on Windows 11:
+
+- Rust (stable, MSVC) via `winget install Rustlang.Rustup`
+- Visual Studio 2022 Build Tools with the "Desktop development with C++" workload
+- Node.js 22.18+ and npm
+- WebView2 runtime (preinstalled on Windows 11)
+
+Then:
+
+```
+npm install
+npm run tauri dev      # run in development
+npm run tauri build    # produce the installer, in src-tauri/target/release/bundle/nsis
+npm run tauri build -- --no-bundle   # build the app only
+npm test               # interface logic tests (Node 22.18 or newer)
+npm run tauri icon src-tauri/icons/icon.svg   # remake the icons after changing the drawing
+cd src-tauri && cargo test --lib   # backend tests
+```
+
+To quit, use **Quit** in the [tray menu](#the-tray-icon). A development copy, a built copy and the installed one count as the same app, so quit one before starting another. Building the installer downloads the NSIS tool from Tauri's GitHub releases the first time. The icon tool also makes mobile icons, which this project does not keep.
+
+Secrets go in `.env` (see `.env.example`), never in git.
 
 ## Adding an action
 
@@ -218,90 +346,7 @@ export const example: Action = {
 
 A ring holds up to seven buttons, counting Back, so a ring group holds up to six actions. Where there is little room, such as near a corner, items alternate between two distances. A group with `style: "list"` opens as a list instead.
 
-## Run, build, configure
-
-```
-npm install
-npm run tauri dev      # run in development
-npm run tauri build    # produce the installer, in src-tauri/target/release/bundle/nsis
-npm run tauri build -- --no-bundle   # build the app only
-npm test               # interface logic tests (Node 22.18 or newer)
-npm run tauri icon src-tauri/icons/icon.svg   # remake the icons after changing the drawing
-cd src-tauri && cargo test --lib   # backend tests
-```
-
-To quit, use **Quit** in the [tray menu](#the-tray-icon). A development copy, a built copy and the installed one count as the same app, so quit one before starting another. Building the installer downloads the NSIS tool from Tauri's GitHub releases the first time. The icon tool also makes mobile icons, which this project does not keep.
-
-### Settings
-
-Choose **Settings** in the [tray menu](#the-tray-icon). Changes are saved and applied as you make them, without a restart.
-
-| Section | In the window |
-|---|---|
-| General | Start when you sign in, and hide for fullscreen apps |
-| Button | Size, how long the cursor rests on an edge, pull-out distance, how soon it is absorbed, and what each screen edge does |
-| Menu | Radial or grid layout, and the global shortcut |
-| Actions | Which actions the menu shows, and the order of groups and actions. Drag a handle, or focus it and press `Up` or `Down` |
-| Capture | Save folder, frame rate, recording quality, and whether to record the computer's sound and the microphone |
-| Tools | Clipboard history, the music progress ring, focus and break lengths, what the color picker copies, and the text recognition language |
-| Launch | Your folders and favorites |
-| Appearance | Same as Windows, light or dark, for the menu, panels, popups and this window |
-
-A button that is resting on screen takes a new size at once. To change the shortcut, choose **Change** and press the keys. It needs `Ctrl`, `Alt` or the Windows key, except function keys. If nothing happens when you press them, Windows or another app is using those keys. If a new shortcut cannot be registered, the old one stays; if the saved one is taken when the app starts, the window says it is not working.
-
-A switch that is on, such as a muted microphone or a running focus timer, stays in the menu even if you turn that action off, until you switch it off. If every action is off, clicking the button opens no menu; turn some back on from the tray's **Settings**. Capture settings apply from the next capture. Sound comes from the Windows default devices.
-
-#### The settings file
-
-Everything is kept in `%APPDATA%\com.assistivebutton.app\settings.json`, created with the defaults on first run. Only `button.dragThreshold` has no control in the window. If you edit the file, **quit and reopen the app** afterwards. It is read only at startup, so saving from the window replaces edits made while the app is running. Write `/` or doubled backslashes in paths. The defaults, allowed ranges and meaning of every setting are in `src/settings-schema.ts`.
-
-- A value that cannot be used is replaced by a safe one while the app runs, and a notice names it. The file is left as you wrote it until you change something in the window.
-- A damaged file (not valid JSON) is kept as `settings.damaged-1.json` (then `-2`, and so on), and the app starts with the defaults.
-- A file that cannot be read at all is never written over.
-
-Secrets go in `.env` (see `.env.example`), never in git.
-
-| `button` setting | Default | Meaning |
-|---|---|---|
-| `size` | 48 | Diameter in logical pixels, 36 to 72 |
-| `edges.left` / `right` / `top` / `bottom` | `"auto"`, except `right`: `"absorb-only"` | `"auto"` (off if the taskbar is there), `"on"`, `"absorb-only"` (shown as "Takes it back": no bump, but the button can stick and be absorbed there) or `"off"` |
-| `hoverDelayMs` | 400 | How long the cursor rests on an edge before the bump appears |
-| `pullThreshold` | 40 | Drag distance that detaches the button |
-| `absorbDelayMs` | 3000 | How long an untouched button stays out |
-| `dragThreshold` | 5 | Pointer travel that turns a click on the button into a drag (file only) |
-| `hideInFullscreen` | true | Keep out of the way of fullscreen apps |
-
-Starting at sign-in is `startup.launchAtLogin` (default `true`). The shortcut is `menu.shortcut` (default `Ctrl+Alt+B`; empty for none), the layout `menu.layout` (`"radial"` or `"grid"`) and the theme `theme` (`"system"`, `"light"` or `"dark"`).
-
-The 3-second timer restarts while the button is hovered or dragged, and does not run while the menu is open. Features that need the button to stay out (a recording, a focus timer, muted mic) call the `stage_hold` command with a reason, and again with `active: false` when done.
-
-## What it costs to run
-
-Measured on the development PC (one 1920x1080 screen), with the button hidden, adding up all of the app's processes, most of which belong to the Windows web view:
-
-| | |
-|---|---|
-| CPU with the mouse still | 0.16% of one core in the latest 60-second run. Earlier builds measured 0.03% to 0.57% between runs |
-| Private memory | About 176 MB |
-| Of which held in RAM | About 10 to 25 MB, after at least 10 seconds hidden |
-
-While the button is hidden, the app asks its web view to use less memory. This moves most of its memory out of RAM; it does not free it, so the private total stays the same. Before this, about 65 to 105 MB stayed in RAM. In tests the button then appeared typically 58 ms after the shortcut instead of 31 ms (five tries, each after 15 seconds hidden). After hours hidden, or when the PC is short of memory, the first appearance may be slower; that has not been measured. [Screen recording](#screen-recording) costs far more while it runs.
-
-Nothing is checked on a timer while the app is idle: Windows tells it when something happens.
-
-## When something goes wrong
-
-If an action or a panel fails, a notice says what did not work and why. A Launch item that cannot be opened says so in the list instead.
-
-Problems are also written to `app.log` in `%APPDATA%\com.assistivebutton.app`. When it reaches about 128 KB it becomes `app.old.log`, replacing any earlier one, so the two stay small. Nothing is sent anywhere.
-
-- The log holds the app's own messages and the system's error text, which can include **file and folder paths**, such as a Launch item's location. Look through it before sharing it.
-- It is not given clipboard contents or the quick note.
-- After a crash, the next start shows a notice. The log records where in the code it happened, but leaves out any message put together while running, since that could quote the text being worked on. A crash that kills the process outright, such as one inside Windows or a driver, leaves no trace.
-
-## Permissions and privacy
-
-No admin rights are needed. The app sends nothing over the network itself; links in your Launch list open in your browser. [Clipboard history](#clipboard-history) is off unless you turn it on, and the [quick note](#quick-note) is saved unencrypted. To find the screen edges, the app uses a low-level mouse hook (`WH_MOUSE_LL`). It only observes the pointer position and button presses; nothing is changed, stored or sent. Some security software is wary of such hooks. To notice fullscreen apps it asks Windows for the notices the taskbar receives, and to be told when the front window changes; it looks only at that window's size, style and class. [Starting with Windows](#starting-with-windows) is on by default and adds a startup entry for your account.
+An action that needs the button to stay out while it works can call the `stage_hold` command with a reason, and again with `active: false` when done. The backend does the same for a recording, the focus timer and a muted microphone.
 
 ## Project layout
 
@@ -331,7 +376,7 @@ No admin rights are needed. The app sends nothing over the network itself; links
 
 ## Changelog
 
-### Phase 7: polish and release (in progress)
+### 1.0.0 (Phase 7: polish and release)
 - A setup program for Windows, version 1.0.0, under the name Assistive Button.
 - The app's own icon.
 - Animations take about 200ms at most. The one exception is the button merging into an edge, which keeps its 460ms because 200ms felt abrupt.
