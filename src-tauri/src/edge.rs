@@ -109,7 +109,7 @@ pub enum EdgeMode {
     Off,
 }
 
-#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
 pub struct EdgeModes {
     pub left: EdgeMode,
     pub right: EdgeMode,

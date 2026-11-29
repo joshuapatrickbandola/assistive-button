@@ -302,9 +302,39 @@ impl Controller {
         }
     }
 
-    /// Takes effect from the next event.
-    pub fn set_config(&mut self, config: Config) {
+    /// Applies changed settings at once. If the button's size or where it may
+    /// go changed, one that is out is put away first; if something was keeping
+    /// it out, it comes straight back in its new form.
+    pub fn reconfigure(&mut self, config: Config, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        let reshaped = config.size != self.config.size
+            || config.pull_threshold != self.config.pull_threshold
+            || config.edges != self.config.edges;
         self.config = config;
+        // So that a new delay counts from now.
+        self.absorb_at = None;
+        if reshaped {
+            self.arming = None;
+            let wanted = self.is_shown() && (self.recording || !self.holds.is_empty());
+            if !matches!(self.state, State::Hidden) {
+                if self.panel {
+                    effects.push(Effect::ClosePanel);
+                }
+                self.menu_wanted = None;
+                self.close_menu(false, now, &mut effects);
+                self.hide(&mut effects);
+            }
+            if wanted {
+                self.pop_out(false, now, &mut effects);
+            }
+        }
+        self.update_absorb_timer(now);
+        effects
+    }
+
+    /// The button's diameter in logical pixels.
+    pub fn button_size(&self) -> f64 {
+        self.config.size
     }
 
     /// False while idle, when only movements at a screen edge matter.
@@ -2092,6 +2122,60 @@ mod tests {
         let effects = sim.controller.set_recording(true, sim.now);
         assert!(effects.contains(&Effect::Show));
         assert!(!sim.controller.is_paused());
+    }
+
+    #[test]
+    fn a_new_delay_counts_from_when_it_is_set() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.to((900, 500));
+        sim.wait(2000);
+        let longer = Config {
+            absorb_delay_ms: 10_000,
+            ..Config::default()
+        };
+        assert!(sim.controller.reconfigure(longer, sim.now).is_empty());
+        sim.wait(9000);
+        assert!(sim.controller.is_shown());
+        sim.wait(2000);
+        assert!(!sim.controller.is_shown());
+    }
+
+    #[test]
+    fn a_new_size_puts_the_button_away() {
+        let mut sim = Sim::new();
+        sim.pull_out();
+        sim.click();
+        let bigger = Config {
+            size: 64.0,
+            ..Config::default()
+        };
+        let effects = sim.controller.reconfigure(bigger, sim.now);
+        assert!(effects.contains(&Effect::Hide));
+        assert!(!sim.controller.is_shown() && !sim.menu_is_open());
+        assert_eq!(sim.controller.button_size(), 64.0);
+        // With nothing out, there is nothing to do.
+        assert!(sim.controller.reconfigure(bigger, sim.now).is_empty());
+    }
+
+    #[test]
+    fn a_button_that_must_stay_out_comes_back_in_its_new_size() {
+        let mut sim = Sim::new();
+        sim.controller.set_live("timer", true, sim.now);
+        sim.wait(2000);
+        let bigger = Config {
+            size: 64.0,
+            ..Config::default()
+        };
+        let effects = sim.controller.reconfigure(bigger, sim.now);
+        assert!(effects.contains(&Effect::Show));
+        assert!(sim.controller.is_shown());
+        // Unless it had been hidden on request.
+        sim.wait(2000);
+        sim.controller.hide_on_request(sim.now);
+        sim.wait(2000);
+        let effects = sim.controller.reconfigure(Config::default(), sim.now);
+        assert!(!effects.contains(&Effect::Show));
     }
 
     #[test]

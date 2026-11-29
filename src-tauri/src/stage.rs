@@ -2,7 +2,7 @@
 //! on its own thread, and carries out its effects on the overlay window.
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
@@ -54,6 +54,8 @@ struct HookView {
     watching: AtomicBool,
     /// Where the button is while it is out.
     button: Mutex<Option<Point>>,
+    /// Its diameter in logical pixels, once the settings have arrived.
+    size: AtomicU32,
 }
 
 pub struct Stage {
@@ -70,6 +72,14 @@ impl Stage {
     /// The button's centre in screen pixels, if it is out.
     pub fn button_center(&self) -> Option<Point> {
         *self.view.button.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The button's diameter in logical pixels.
+    pub fn button_size(&self) -> f64 {
+        match self.view.size.load(Ordering::Relaxed) {
+            0 => Config::default().size,
+            size => f64::from(size),
+        }
     }
 
     /// The overlay reported losing the keyboard.
@@ -221,16 +231,16 @@ fn run(
         };
         let now = Instant::now();
 
+        let mut configured = Vec::new();
         if let Some(Message::Configure(config)) = message {
             let list = monitors(&window);
             if let Ok(mut layout) = view.layout.write() {
                 *layout = (list.clone(), config.edges);
             }
             match controller.as_mut() {
-                Some(controller) => controller.set_config(config),
+                Some(controller) => configured = controller.reconfigure(config, now),
                 None => controller = Some(Controller::new(config, list)),
             }
-            continue;
         }
         let Some(controller) = controller.as_mut() else {
             continue;
@@ -248,7 +258,8 @@ fn run(
         }
 
         let mut effects = match message {
-            None | Some(Message::Configure(_)) => Vec::new(),
+            None => Vec::new(),
+            Some(Message::Configure(_)) => configured,
             Some(Message::Cursor(CursorEvent::Move(point))) => controller.cursor_moved(point, now),
             Some(Message::Cursor(CursorEvent::Down(point))) => controller.button_down(point, now),
             Some(Message::Cursor(CursorEvent::Up(point))) => controller.button_up(point, now),
@@ -289,6 +300,8 @@ fn run(
         view.watching
             .store(controller.is_watching(), Ordering::Relaxed);
         *view.button.lock().unwrap_or_else(|e| e.into_inner()) = controller.button_center();
+        view.size
+            .store(controller.button_size().round() as u32, Ordering::Relaxed);
         apply(&window, effects);
         let status = Status {
             shown: controller.is_shown(),
