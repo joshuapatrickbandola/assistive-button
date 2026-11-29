@@ -16,6 +16,7 @@ mod power;
 mod shape;
 mod shortcut;
 mod stage;
+mod store;
 mod system;
 mod timer;
 
@@ -57,6 +58,9 @@ pub fn run() {
             clipboard::clipboard_thumbnail,
             clipboard::clipboard_copy,
             clipboard::clipboard_clear,
+            store::settings_load,
+            store::settings_save,
+            store::settings_report,
             panel::panel_open,
             panel::panel_close,
             media::media_watch_ring,
@@ -85,6 +89,7 @@ pub fn run() {
         .manage(timer::Timer::default())
         .manage(note::Note::default())
         .manage(clipboard::Clipboard::default())
+        .manage(store::Store::default())
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
             let window = app

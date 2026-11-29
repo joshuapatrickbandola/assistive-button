@@ -7,7 +7,7 @@ import { ActionMenu, type MenuRequest } from "./menu/menu";
 import { RecordingIndicator } from "./recording/indicator";
 import { ProgressRing } from "./media/ring";
 import type { Snapshot } from "./panel/types";
-import { loadSettings } from "./settings";
+import { prepareSettings } from "./settings";
 
 type BackendScene =
   | Scene
@@ -19,7 +19,7 @@ type BackendScene =
 const ACTION_DELAY_MS = 150;
 
 async function main() {
-  const settings = await loadSettings();
+  const settings = await prepareSettings();
   const canvas = document.querySelector<HTMLCanvasElement>("#stage")!;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
