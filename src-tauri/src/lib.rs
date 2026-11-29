@@ -41,6 +41,7 @@ pub fn run() {
             stage::stage_done,
             stage::stage_hold,
             shortcut::set_shortcut,
+            shortcut::shortcut_current,
             stage::stage_menu_shapes,
             stage::stage_menu_close,
             power::keep_awake_get,
@@ -99,6 +100,7 @@ pub fn run() {
         .manage(note::Note::default())
         .manage(clipboard::Clipboard::default())
         .manage(store::Store::default())
+        .manage(shortcut::Current::default())
         .setup(|app| {
             // Created hidden at startup, then reused for every appearance.
             let window = app
