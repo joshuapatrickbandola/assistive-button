@@ -69,7 +69,7 @@ dependencies = [
 
 [[package]]
 name = "assistive-button"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "png",
@@ -80,6 +80,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-single-instance",
  "wasapi",
+ "webview2-com",
  "windows",
  "windows-capture",
  "windows-core",

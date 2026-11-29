@@ -10,6 +10,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::capture;
+use crate::report::log_error;
 
 const FILE: &str = "settings.json";
 /// Far more than the settings can need.
@@ -129,7 +130,7 @@ pub async fn settings_load(app: AppHandle) -> Result<Option<Value>, String> {
         (inner.settings.clone(), notice)
     };
     if let Some((title, detail)) = notice {
-        eprintln!("{title}: {detail}");
+        log_error!("{title}: {detail}");
         capture::notify(&app, title, &detail);
     }
     Ok(settings)
@@ -170,7 +171,7 @@ pub async fn settings_report(app: AppHandle, problems: Vec<String>) {
         "Check these in settings.json; safe values are in use: {}",
         named.join(", ")
     );
-    eprintln!("{detail}");
+    log_error!("{detail}");
     capture::notify(&app, "Some settings could not be used", &detail);
 }
 

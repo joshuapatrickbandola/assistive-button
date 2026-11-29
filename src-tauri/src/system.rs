@@ -1,6 +1,7 @@
 //! Small questions for the operating system.
 
 use crate::edge::{Edge, Rect};
+use crate::report::log_error;
 
 /// Whether any mouse button is physically held right now.
 #[cfg(windows)]
@@ -122,7 +123,7 @@ pub fn alert_sound() {
     use windows::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK;
     // SAFETY: takes a sound type only; it plays in the background.
     if let Err(error) = unsafe { MessageBeep(MB_ICONASTERISK) } {
-        eprintln!("could not play the alert sound: {error}");
+        log_error!("could not play the alert sound: {error}");
     }
 }
 

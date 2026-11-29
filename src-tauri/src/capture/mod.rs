@@ -23,9 +23,12 @@ use tauri::{AppHandle, Manager, State, WindowEvent};
 
 use crate::edge::Rect;
 use crate::popup;
+use crate::report::log_error;
 use crate::stage::Stage;
 use crate::system;
 use picture::Picture;
+
+pub(crate) use platform::local_time;
 
 /// Time for Windows to apply a change to what captures can see.
 const EXCLUDE_SETTLE: Duration = Duration::from_millis(80);
@@ -144,12 +147,12 @@ pub fn target_folder(app: &AppHandle, folder: &str) -> Result<PathBuf, String> {
 fn show_toast(app: &AppHandle, monitor: Rect, toast: Toast) {
     app.state::<Captures>().lock().toast = toast;
     if let Err(error) = popup::toast(app, monitor) {
-        eprintln!("could not show the toast: {error}");
+        log_error!("could not show the toast: {error}");
     }
 }
 
 fn report_failure(app: &AppHandle, monitor: Rect, error: String) {
-    eprintln!("capture failed: {error}");
+    log_error!("capture failed: {error}");
     show_toast(
         app,
         monitor,
@@ -182,6 +185,13 @@ pub fn notify(app: &AppHandle, title: &str, detail: &str) {
     }
 }
 
+/// What to tell the user when nothing can be written to the save folder. The
+/// system's own words, which can mislead, go to the log.
+fn unusable_folder(error: &std::io::Error) -> String {
+    log_error!("could not use the save folder: {error}");
+    "The save folder can't be used. Choose another in Settings.".into()
+}
+
 /// Saves the picture, copies it and says how that went.
 fn finish(app: &AppHandle, picture: Picture, monitor: Rect, folder: PathBuf) {
     let stem = picture::file_stem("Screenshot", platform::local_time());
@@ -203,7 +213,7 @@ fn finish(app: &AppHandle, picture: Picture, monitor: Rect, folder: PathBuf) {
         Ok(path) => path
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
-        Err(error) => error.to_string(),
+        Err(error) => unusable_folder(error),
     };
     app.state::<Captures>().lock().last_saved = saved.as_ref().ok().cloned();
     show_toast(
@@ -254,7 +264,7 @@ fn select_region(app: &AppHandle, pending: Pending) -> Result<(), String> {
     thread::spawn(move || {
         thread::sleep(SELECTOR_TIMEOUT);
         if !window.is_visible().unwrap_or(true) {
-            eprintln!("the region selector did not load");
+            log_error!("the region selector did not load");
             popup::close_all(&handle, popup::SELECTOR);
         }
     });
@@ -319,10 +329,13 @@ pub async fn capture_screenshot(app: AppHandle, mode: Mode, folder: String) -> R
         inner.pending = None;
         inner.busy = false;
     }
-    if let Err(error) = &outcome {
-        report_failure(&app, monitor, error.clone());
+    if let Err(error) = outcome {
+        // A selector that could not open must not leave the button held out.
+        app.state::<Stage>().hold(SELECTING, false);
+        report_failure(&app, monitor, error);
     }
-    outcome
+    // Reported here, so the menu does not report it a second time.
+    Ok(())
 }
 
 /// The frozen frame: width and height as little-endian `u32`s, then RGBA pixels.
@@ -427,7 +440,7 @@ fn finish_color(app: &AppHandle, color: color::Color, format: color::Format, mon
     let title = match copy_text(&copied) {
         Ok(()) => format!("Copied {copied}"),
         Err(error) => {
-            eprintln!("could not copy the colour: {error}");
+            log_error!("could not copy the colour: {error}");
             "Colour picked, but not copied".into()
         }
     };
@@ -501,7 +514,8 @@ pub async fn capture_tool(app: AppHandle, tool: Tool) -> Result<(), String> {
         app.state::<Stage>().hold(SELECTING, false);
         report_failure(&app, monitor, error.clone());
     }
-    result
+    // Reported here, so the menu does not report it a second time.
+    Ok(())
 }
 
 /// Ends the screen recording, if one is running.
@@ -587,7 +601,8 @@ fn recording_job(
     let area = record::video_area(area, monitor.width as u32, monitor.height as u32)
         .ok_or("that area is too small to record")?;
     let stem = picture::file_stem("Recording", platform::local_time());
-    let (path, _) = picture::new_file(folder, &stem, "mp4").map_err(|error| error.to_string())?;
+    let (path, _) =
+        picture::new_file(folder, &stem, "mp4").map_err(|error| unusable_folder(&error))?;
     Ok(record::Job {
         monitor: handle,
         area,
@@ -641,7 +656,8 @@ pub async fn record_start(
         app.state::<Stage>().hold(SELECTING, false);
         report_failure(&app, monitor, error.clone());
     }
-    result
+    // Reported here, so the menu does not report it a second time.
+    Ok(())
 }
 
 /// Marks the app busy and finds the button's monitor. `None` if a capture or

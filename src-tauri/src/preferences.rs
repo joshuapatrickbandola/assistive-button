@@ -7,6 +7,8 @@ use std::time::Duration;
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, Theme, WebviewUrl, WebviewWindowBuilder};
 
+use crate::report::log_error;
+
 /// The window's label; it is also the name of its page.
 pub const LABEL: &str = "settings";
 const LOAD_TIMEOUT: Duration = Duration::from_secs(8);
@@ -17,7 +19,7 @@ pub fn open(app: &AppHandle) {
     // Creating a window from the UI thread, where the tray reports, deadlocks.
     thread::spawn(move || {
         if let Err(error) = open_now(&app) {
-            eprintln!("could not open the settings: {error}");
+            log_error!("could not open the settings: {error}");
         }
     });
 }
@@ -39,7 +41,7 @@ fn open_now(app: &AppHandle) -> tauri::Result<()> {
     // A window that never loads must not linger unseen.
     thread::sleep(LOAD_TIMEOUT);
     if app.get_webview_window(LABEL).is_some() && !window.is_visible().unwrap_or(true) {
-        eprintln!("the settings window did not load");
+        log_error!("the settings window did not load");
         window.destroy()?;
     }
     Ok(())

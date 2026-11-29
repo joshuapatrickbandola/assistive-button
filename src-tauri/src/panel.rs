@@ -10,6 +10,7 @@ use serde::Deserialize;
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WindowEvent};
 
 use crate::edge::{Edge, Point, Rect};
+use crate::report::log_error;
 use crate::stage::Stage;
 use crate::{media, note, popup, system};
 
@@ -234,7 +235,7 @@ pub async fn panel_open(app: AppHandle, kind: Kind, rows: Option<u32>) -> Result
     thread::spawn(move || {
         thread::sleep(LOAD_TIMEOUT);
         if !window.is_visible().unwrap_or(true) {
-            eprintln!("a panel did not load");
+            log_error!("a panel did not load");
             let _ = window.destroy();
         }
     });

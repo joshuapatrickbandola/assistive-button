@@ -6,6 +6,7 @@ import { Director, type Scene } from "./liquid/director";
 import { ActionMenu, type MenuRequest } from "./menu/menu";
 import { RecordingIndicator } from "./recording/indicator";
 import { ProgressRing } from "./media/ring";
+import { logProblem, reportProblem, watchForErrors } from "./problems";
 import type { Snapshot } from "./panel/types";
 import { loadSettings, prepareSettings, type Settings } from "./settings";
 
@@ -18,6 +19,8 @@ type BackendScene =
 
 /** Time for the menu to fade and focus to return before an action does its work. */
 const ACTION_DELAY_MS = 150;
+
+watchForErrors("overlay");
 
 async function main() {
   /** The settings in force; replaced whenever they are saved. */
@@ -37,15 +40,19 @@ async function main() {
     dismiss: () => void invoke("stage_menu_close", { restore: true }),
     openList: (group) => {
       window.setTimeout(async () => {
-        const rows = (await availableActions()).filter((a) => a.group === group.id).length;
-        await invoke("panel_open", { kind: group.id, rows });
+        try {
+          const rows = (await availableActions()).filter((a) => a.group === group.id).length;
+          await invoke("panel_open", { kind: group.id, rows });
+        } catch (error) {
+          reportProblem(group.label, error);
+        }
       }, ACTION_DELAY_MS);
     },
     run: (action) => {
       window.setTimeout(() => {
         // The button pulses to confirm the choice.
         director.show({ kind: "click" });
-        action.run().catch((error) => console.error(`action ${action.id} failed`, error));
+        action.run().catch((error) => reportProblem(action.label, error));
       }, ACTION_DELAY_MS);
     },
   });
@@ -116,6 +123,9 @@ async function main() {
     });
   reducedMotion.addEventListener("change", () => void configureStage());
 
+  /** A shortcut already said to be taken, so it is said only once. */
+  let refused = "";
+
   /** Puts `settings` into force. At startup, and again after every save. */
   const apply = async () => {
     const { size, pullThreshold } = settings.button;
@@ -130,21 +140,27 @@ async function main() {
       buttonRadius: size / 2,
       order: settings.actions.menuOrder,
     });
+    // One that fails is reported, and the rest still apply.
     await invoke("appearance_set", { theme: settings.theme }).catch((error) =>
-      console.warn(error),
+      reportProblem("The theme", error),
     );
     await configureStage();
     // Another app may own the shortcut; everything else works without it.
-    await invoke("set_shortcut", { shortcut: settings.menu.shortcut }).catch((error) =>
-      console.warn(error),
+    const { shortcut } = settings.menu;
+    await invoke("set_shortcut", { shortcut }).then(
+      () => (refused = ""),
+      (error) => {
+        if (shortcut !== refused) reportProblem(`The ${shortcut} shortcut`, error);
+        refused = shortcut;
+      },
     );
     // A choice made in Windows to leave it off is left alone here.
     await invoke("autostart_apply", {
       enabled: settings.startup.launchAtLogin,
       explicit: false,
-    }).catch((error) => console.warn(error));
+    }).catch((error) => reportProblem("Starting at sign-in", error));
     await invoke("clipboard_set_enabled", { enabled: settings.clipboardHistory.enabled }).catch(
-      (error) => console.warn(error),
+      (error) => reportProblem("Clipboard history", error),
     );
   };
 
@@ -157,9 +173,11 @@ async function main() {
         settings = next;
         await apply();
       })
-      .catch((error) => console.error("could not apply the settings", error));
+      .catch((error) => reportProblem("Applying the settings", error));
   });
-  await applying;
+  await applying.catch((error) => reportProblem("Applying the settings", error));
+  // Last, so that no other notice from starting up covers it.
+  await invoke("report_last_crash").catch((error) => logProblem(String(error)));
 }
 
 main();

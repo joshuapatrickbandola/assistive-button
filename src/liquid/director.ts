@@ -2,6 +2,7 @@
  * Turns the backend's scenes into motion. Frames are drawn only while something
  * is moving; once it settles, the loop stops.
  */
+import { BUMP_HEIGHT as BUMP, DURATION, KICK, SPRING } from "./motion";
 import { Renderer, type Shape } from "./renderer";
 import { Spring } from "./spring";
 
@@ -26,12 +27,7 @@ const NORMALS: Record<EdgeName, [number, number]> = {
   bottom: [0, -1],
 };
 
-/** Resting height of the bump. */
-const BUMP = 20;
 const BLEND = 36;
-const DETACH_MS = 150;
-const ABSORB_MS = 460;
-const FADE_MS = 150;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
@@ -64,9 +60,9 @@ export class Director {
   private phase: Phase = { name: "empty" };
   private normal: [number, number] = [1, 0];
   private drop: [number, number] = [0, 0];
-  private bump = new Spring(0, 460, 0.55);
+  private bump = new Spring(0, SPRING.bump.stiffness, SPRING.bump.damping);
   /** Stretch of the free drop; kicked on detach and click for a wobble. */
-  private wobble = new Spring(0, 600, 0.32);
+  private wobble = new Spring(0, SPRING.wobble.stiffness, SPRING.wobble.damping);
   private frame = 0;
   private lastTime = 0;
 
@@ -105,7 +101,7 @@ export class Director {
         break;
       case "detach":
         this.phase = { name: "detach", id: scene.id, started: now };
-        if (!reduced) this.wobble.kick(5);
+        if (!reduced) this.wobble.kick(KICK.detach);
         break;
       case "free":
         this.drop = [scene.dx, scene.dy];
@@ -132,7 +128,7 @@ export class Director {
         break;
       }
       case "click":
-        if (!reduced) this.wobble.kick(-4);
+        if (!reduced) this.wobble.kick(KICK.click);
         break;
       case "clear":
         this.phase = { name: "empty" };
@@ -149,7 +145,7 @@ export class Director {
     this.canvas.getAnimations().forEach((animation) => animation.cancel());
     this.canvas.style.opacity = String(to);
     if (from !== to) {
-      this.canvas.animate([{ opacity: from }, { opacity: to }], { duration: FADE_MS });
+      this.canvas.animate([{ opacity: from }, { opacity: to }], { duration: DURATION.fade });
     }
   }
 
@@ -223,7 +219,7 @@ export class Director {
         };
       }
       case "detach": {
-        const t = reduced ? 1 : clamp((now - phase.started) / DETACH_MS);
+        const t = reduced ? 1 : clamp((now - phase.started) / DURATION.detach);
         const circle = { x, y, radius, squash };
         if (t >= 1) {
           this.phase = { name: "free" };
@@ -247,9 +243,9 @@ export class Director {
         };
       case "retract": {
         const elapsed = now - phase.started;
-        const gone = reduced ? elapsed >= FADE_MS : elapsed >= 240;
+        const gone = elapsed >= (reduced ? DURATION.fade : DURATION.retract);
         // A drop that was being pulled slides back into the edge as it shrinks.
-        const t = reduced ? 0 : clamp(elapsed / 170);
+        const t = reduced ? 0 : clamp(elapsed / DURATION.retractSlide);
         const pulling = Math.abs(x) + Math.abs(y) > 0;
         const along = x * -ny + y * nx;
         const home: [number, number] = [along * -ny, along * nx];
@@ -269,7 +265,7 @@ export class Director {
       }
       case "absorb": {
         const elapsed = now - phase.started;
-        const duration = reduced ? FADE_MS : ABSORB_MS;
+        const duration = reduced ? DURATION.fade : DURATION.absorb;
         const gone = elapsed >= duration;
         if (reduced) {
           return {

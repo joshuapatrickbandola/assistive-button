@@ -1,15 +1,17 @@
 /** A damped spring, used for everything that should feel soft. */
 export class Spring {
+  value: number;
   target: number;
   private velocity = 0;
+  private stiffness: number;
+  /** 1 settles without overshoot; lower values wobble. */
+  private damping: number;
 
-  constructor(
-    public value: number,
-    private stiffness = 520,
-    /** 1 settles without overshoot; lower values wobble. */
-    private damping = 0.7,
-  ) {
+  constructor(value: number, stiffness = 520, damping = 0.7) {
+    this.value = value;
     this.target = value;
+    this.stiffness = stiffness;
+    this.damping = damping;
   }
 
   /** Jumps straight to `value`, with no motion left over. */

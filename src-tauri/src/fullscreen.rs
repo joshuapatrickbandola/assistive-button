@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Manager, WebviewWindow};
 
+use crate::report::log_error;
 use crate::stage::Stage;
 use crate::system;
 
@@ -30,7 +31,7 @@ pub fn start(app: AppHandle, window: &WebviewWindow) -> Sender<()> {
     let _ = CHANGES.set(sender.clone());
     thread::spawn(move || watch(app, changes));
     if let Err(error) = platform::listen(window) {
-        eprintln!("could not watch for fullscreen apps: {error}");
+        log_error!("could not watch for fullscreen apps: {error}");
     }
     sender
 }

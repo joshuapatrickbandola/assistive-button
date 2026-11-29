@@ -11,6 +11,7 @@ use std::thread;
 use tauri::{AppHandle, Manager};
 
 use crate::live;
+use crate::report::log_error;
 
 #[derive(Debug, PartialEq)]
 enum Message {
@@ -85,7 +86,7 @@ fn watch(app: AppHandle, sender: Sender<Message>, receiver: Receiver<Message>) {
     let replaced = match devices::until_unmuted(sender, &receiver) {
         Ok(replaced) => replaced,
         Err(error) => {
-            eprintln!("could not watch the microphone: {error}");
+            log_error!("could not watch the microphone: {error}");
             false
         }
     };

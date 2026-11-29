@@ -19,6 +19,7 @@ use tauri::ipc::Response;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::capture::picture::Picture;
+use crate::report::log_error;
 use history::{Content, History, Item, key_of};
 
 /// A larger picture is left out: about a 5K screen.
@@ -147,7 +148,7 @@ fn read_allowed() -> Option<(u64, Copy)> {
             Ok(_) => {}
             Err(arboard::Error::ClipboardOccupied) => thread::sleep(RETRY),
             Err(error) => {
-                eprintln!("could not read the clipboard: {error}");
+                log_error!("could not read the clipboard: {error}");
                 return None;
             }
         }

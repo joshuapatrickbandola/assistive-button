@@ -1,6 +1,9 @@
 /** Picks a region, or one pixel's colour, on the frozen frame of one monitor. */
 import { invoke } from "@tauri-apps/api/core";
 import { pickColor } from "./loupe";
+import { reportProblem, watchForErrors } from "../problems";
+
+watchForErrors("selector");
 
 type Purpose = "screenshot" | "recording" | "color" | "text";
 
@@ -97,6 +100,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error);
+  reportProblem("Choosing from the screen", error);
   void invoke("selector_done", { selection: null });
 });

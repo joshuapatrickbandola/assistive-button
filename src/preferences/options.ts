@@ -1,5 +1,6 @@
 /** The settings that need more than a plain control. */
 import { invoke } from "@tauri-apps/api/core";
+import { reportProblem } from "../problems";
 import type { Settings } from "../settings";
 
 interface Language {
@@ -73,7 +74,7 @@ export function captureFolder(settings: Settings, save: () => void) {
   choose.addEventListener("click", async () => {
     choose.disabled = true;
     const path = await invoke<string | null>("pick_path", { wanted: "folder" }).catch((error) => {
-      console.error(error);
+      reportProblem("The folder and file dialog", error);
       return null;
     });
     choose.disabled = false;
