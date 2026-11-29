@@ -322,7 +322,7 @@ No admin rights are needed. The app sends nothing over the network itself; links
 ## Changelog
 
 ### Phase 7: polish and release (in progress)
-- Every animation now takes about 200ms at most. The button merges into an edge in 200ms instead of 460ms.
+- Animations take about 200ms at most. The one exception is the button merging into an edge, which keeps its 460ms because 200ms felt abrupt.
 - Much less memory is held in RAM while the button is hidden.
 - A notice when an action or panel fails, in plain words.
 - A small local log of errors, and a notice after a crash.

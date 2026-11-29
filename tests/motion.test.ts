@@ -7,6 +7,8 @@ import { Spring } from "../src/liquid/spring.ts";
 /** The spec's limit, "about 200ms", with one frame of leeway. */
 const LIMIT_MS = 200;
 const FRAME_MS = 1000 / 60;
+/** What was agreed may run longer, and for how long. */
+const EXCEPTIONS: Partial<Record<keyof typeof DURATION, number>> = { absorb: 460 };
 
 /**
  * When a spring was last seen moving: stepped as the director steps it, until it
@@ -21,9 +23,10 @@ function movesFor(spring: Spring, unseen: number): number {
   return last;
 }
 
-test("no fixed-length animation runs longer than the limit", () => {
+test("no fixed-length animation runs longer than agreed", () => {
   for (const [name, length] of Object.entries(DURATION)) {
-    assert.ok(length <= LIMIT_MS, `${name} takes ${length}ms`);
+    const allowed = EXCEPTIONS[name as keyof typeof DURATION] ?? LIMIT_MS;
+    assert.ok(length <= allowed, `${name} takes ${length}ms`);
   }
   assert.ok(DURATION.retractSlide < DURATION.retract);
 });
