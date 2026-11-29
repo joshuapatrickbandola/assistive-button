@@ -61,6 +61,15 @@ export interface Settings {
     };
   };
   theme: "system" | "light" | "dark";
+  /** Which actions the menu shows, and in what order. Ids are in `src/actions/`. */
+  actions: {
+    /** Left out of the menu. A switch that is on stays until it is turned off. */
+    disabled: string[];
+    /** Actions in the order they appear within their groups. Any not named follow. */
+    order: string[];
+    /** Groups, and actions outside groups, in the order of the first ring. */
+    menuOrder: string[];
+  };
 }
 
 export const defaultSettings: Settings = {
@@ -87,6 +96,7 @@ export const defaultSettings: Settings = {
     recording: { systemAudio: true, microphone: false, fps: 30, quality: "medium" },
   },
   theme: "system",
+  actions: { disabled: [], order: [], menuOrder: [] },
 };
 
 /** Allowed ranges. A number outside its range is brought to the nearest end. */
@@ -115,7 +125,7 @@ const CHOICES: Record<string, readonly string[]> = {
   theme: ["system", "light", "dark"],
 };
 
-/** Lists, and the text fields each of their entries must have. */
+/** Lists of entries with these text fields; other lists hold plain text. */
 const LISTS: Record<string, readonly string[]> = {
   "launch.folders": ["label", "path"],
   "launch.favorites": ["label", "target"],
@@ -139,10 +149,12 @@ function checked(value: unknown, fallback: unknown, name: string, problems: stri
   // A setting that is not there simply has its default.
   if (value === undefined) return structuredClone(fallback);
   if (Array.isArray(fallback)) {
-    const fields = LISTS[name] ?? [];
+    const fields = LISTS[name];
     const entries = Array.isArray(value) ? value : [];
-    const usable = entries.filter(
-      (entry) => isObject(entry) && fields.every((field) => typeof entry[field] === "string"),
+    const usable = entries.filter((entry) =>
+      fields
+        ? isObject(entry) && fields.every((field) => typeof entry[field] === "string")
+        : typeof entry === "string",
     );
     if (!Array.isArray(value) || usable.length !== entries.length) problems.push(name);
     return structuredClone(usable);

@@ -122,7 +122,11 @@ async function main() {
     status.resize(size);
     ring.resize(size);
     ring.enable(settings.media.progressRing);
-    menu.setStyle({ layout: settings.menu.layout, buttonRadius: size / 2 });
+    menu.setStyle({
+      layout: settings.menu.layout,
+      buttonRadius: size / 2,
+      order: settings.actions.menuOrder,
+    });
     await invoke("appearance_set", { theme: settings.theme }).catch((error) =>
       console.warn(error),
     );

@@ -68,6 +68,8 @@ export interface MenuStyle {
   layout: "radial" | "grid";
   /** The button's radius, which the menu keeps clear of. */
   buttonRadius: number;
+  /** The order of the first ring; see `actions.menuOrder` in the settings. */
+  order: string[];
 }
 
 interface Item {
@@ -92,7 +94,7 @@ interface Open {
 
 export class ActionMenu {
   private current: Open | null = null;
-  private style: MenuStyle = { layout: "radial", buttonRadius: 24 };
+  private style: MenuStyle = { layout: "radial", buttonRadius: 24, order: [] };
   /** Bumped by every open and close, so a slow availability check can be dropped. */
   private generation = 0;
 
@@ -118,7 +120,7 @@ export class ActionMenu {
       })),
     );
     if (generation !== this.generation) return;
-    const entries = buildMenu<Ready, ActionGroup>(actions, groups);
+    const entries = buildMenu<Ready, ActionGroup>(actions, groups, this.style.order);
     if (entries.length === 0) {
       this.host.dismiss();
       return;
