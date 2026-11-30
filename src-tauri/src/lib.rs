@@ -5,6 +5,8 @@ mod clipboard;
 mod controller;
 mod cursor;
 mod edge;
+#[cfg(windows)]
+mod frame;
 mod fullscreen;
 mod hook;
 mod launch;
