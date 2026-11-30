@@ -2,7 +2,7 @@
 
 A quick-action button for the desktop, similar to iPhone's AssistiveTouch. It stays hidden inside the screen edges until you pull it out. Clicking it opens a radial menu of quick actions, including screenshots, screen recording and music controls. Built with Tauri v2 (Rust) and plain TypeScript + Vite.
 
-Status: version 1.0.0. See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note. [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md) lists what has yet to be tried by hand.
+Status: version 1.0.1 built, in testing. See [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) for the plan and [docs/FEASIBILITY.md](docs/FEASIBILITY.md) for the Windows feasibility note. [docs/TEST_CHECKLIST.md](docs/TEST_CHECKLIST.md) lists what has yet to be tried by hand.
 
 ## Features
 
@@ -19,7 +19,7 @@ It runs on Windows 11. It has been used on one 1920x1080 screen at 100% scale; s
 
 ## Install
 
-Download `Assistive.Button_1.0.0_x64-setup.exe` from the repository's **Releases** page, or [build it](#building-from-source), and run it. It installs for your account only, into `%LOCALAPPDATA%\Assistive Button`, without administrator rights, and adds a Start menu shortcut. It needs the WebView2 runtime, which Windows 11 includes; if it is missing, the installer downloads it from Microsoft.
+Download `Assistive.Button_1.0.1_x64-setup.exe` from the repository's **Releases** page, or [build it](#building-from-source), and run it. It installs for your account only, into `%LOCALAPPDATA%\Assistive Button`, without administrator rights, and adds a Start menu shortcut. It needs the WebView2 runtime, which Windows 11 includes; if it is missing, the installer downloads it from Microsoft.
 
 - **The installer is not signed**, so Windows may say it "protected your PC". Choose **More info**, then **Run anyway**, but only for a file you got from this project. Some security software may also flag it, since the app watches the mouse to notice the screen edges.
 - **Quit the app first** (tray icon > **Quit**) before installing, updating or uninstalling. The installer offers to close an installed copy, but it ends it at once, so a running recording would be unplayable. It does not notice a copy run from somewhere else, such as one you built; the new one would then close as soon as it opened, since only one can run.
@@ -372,9 +372,12 @@ An action that needs the button to stay out while it works can call the `stage_h
   - `panel.rs`, `popup.rs` the panel and other short-lived windows
   - `power.rs`, `brightness.rs`, `mic.rs`, `launch.rs` the system and launch actions
   - `timer.rs` the focus timer; `live.rs` states that keep the button out
-  - `memory.rs` asking the web view to use less while hidden; `report.rs` the log, crash and failure notices; `tray.rs` the tray icon and Quit; `autostart.rs` starting at sign-in; `fullscreen.rs` noticing fullscreen apps; `preferences.rs` the settings window and theme; `picker.rs` the folder and file dialog; `store.rs` the settings file
+  - `memory.rs` asking the web view to use less while hidden; `report.rs` the log, crash and failure notices; `tray.rs` the tray icon and Quit; `autostart.rs` starting at sign-in; `frame.rs` keeping the button's window without a frame; `fullscreen.rs` noticing fullscreen apps; `preferences.rs` the settings window and theme; `picker.rs` the folder and file dialog; `store.rs` the settings file
 
 ## Changelog
+
+### 1.0.1
+- Fixed: a pale window frame, sometimes with a title bar and close button, could flash around the button while it was clicked, dragged or absorbed.
 
 ### 1.0.0 (Phase 7: polish and release)
 - A setup program for Windows, version 1.0.0, under the name Assistive Button.
